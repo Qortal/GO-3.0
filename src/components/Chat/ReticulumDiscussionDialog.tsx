@@ -29,13 +29,20 @@ import ForumRoundedIcon from '@mui/icons-material/ForumRounded';
 import ImageRoundedIcon from '@mui/icons-material/ImageRounded';
 import InsertDriveFileRoundedIcon from '@mui/icons-material/InsertDriveFileRounded';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
+import ErrorBoundary from '../../common/ErrorBoundary';
 import { MAX_SIZE_MESSAGE } from '../../constants/constants';
 import Tiptap, {
   composerHasSendableText,
   type MentionSuggestionItem,
 } from './TipTap';
 import { normalizeExactReticulumMentions } from './reticulumMentionNormalization';
-import { MessageItem } from './MessageItem';
+import { MessageItem, ReplyPreview } from './MessageItem';
+import { ComposerEditBanner } from './ComposerEditBanner';
+import { ComposerReplyPreview } from './ComposerReplyPreview';
+import { ExitIcon } from '../../assets/Icons/ExitIcon';
+import { applyOwnReactions } from './optimisticReactions';
+import { normalizeReticulumChatHtmlContent } from './reticulumMessageHtml';
+import { useOwnReactionChanges } from './useOwnReactionChanges';
 import type { ReticulumChannelLinkAccess } from './MessageDisplay';
 import { AdminsOnlyBadge } from './AdminsOnlyBadge';
 import { ReticulumGifCompressionStatus } from './ReticulumGifCompressionStatus';
@@ -87,7 +94,20 @@ export type ReticulumDiscussionDraft = {
   expiryDurationMs?: number | null;
   htmlContent: string;
   messageText: Record<string, unknown>;
+  /** The message of the thread it answers; absent for the first one. */
+  replyTo?: any;
+  /**
+   * The message chosen to answer, on every part of a split reply: they are
+   * all read by the same people, whatever happens to the banner meanwhile.
+   */
+  answers?: any;
 };
+
+/** The new text of an edited message. */
+export type ReticulumDiscussionEdit = Pick<
+  ReticulumDiscussionDraft,
+  'htmlContent' | 'messageText'
+>;
 
 type ReticulumDiscussionDialogProps = {
   /**
@@ -95,6 +115,8 @@ type ReticulumDiscussionDialogProps = {
    * read, or under an admins-only message): the reply box says so.
    */
   adminsOnly?: boolean;
+  /** The same for an edit, which stays with the readers of its message. */
+  editAdminsOnly?: (message: any) => boolean;
   canWrite: boolean;
   channelExpiryDurationMs?: number;
   /** The thread's channel: its expiry choice is kept per channel. */
@@ -107,12 +129,26 @@ type ReticulumDiscussionDialogProps = {
   messages: any[];
   myAddress: string;
   onClose: () => void;
+  onDelete?: (message: any) => void;
+  /** Resolves to whether the edit was sent; the text stays when it wasn't. */
+  onEdit: (message: any, edit: ReticulumDiscussionEdit) => Promise<boolean>;
+  onReaction: (emoji: string, message: any, add: boolean) => void;
   onRemoveFile: (index: number) => void;
+  /** Sets the message the next reply answers; null for the first one. */
+  onReplyToChange: (message: any) => void;
   onSelectFiles: (files: File[]) => void | Promise<void>;
   onSend: (draft: ReticulumDiscussionDraft) => Promise<boolean>;
   onTypingChange: (active: boolean) => void;
   open: boolean;
+  /** Edits and reactions still in the send queue. */
+  queuedReferences?: readonly unknown[];
+  /** The reactions to the thread's messages, by event ID. */
+  reactionReferences?: Record<
+    string,
+    { reactions?: Record<string, any[]> } | undefined
+  >;
   replyCount: number;
+  replyTo?: any;
   reticulumGroupAvatarOwnerName?: string;
   reticulumGroupDisplayName?: string;
   reticulumMemberJoinedByAddress?: Record<string, number>;
@@ -124,6 +160,10 @@ type ReticulumDiscussionDialogProps = {
   >;
   reticulumChannelLinkAccess?: ReticulumChannelLinkAccess;
   preparingFile: boolean;
+  /** The thread's first message, which may be deleted by now. */
+  rootEventId: string;
+  /** The message it was opened from, which it then shows; else the newest. */
+  openedFromEventId?: string;
   selectedGroup: number | string;
 };
 
@@ -144,6 +184,7 @@ export const DISCUSSION_PHONE_CHIP_ROW_PX = 51;
 
 /** This close to the end, the window goes on to a message that comes in. */
 const NEAR_END_PX = 120;
+const MARKED_MESSAGE_MS = 1200;
 
 /** Least time between two split plans while the text stays over the limit. */
 const SPLIT_PLAN_THROTTLE_MS = 300;
@@ -281,8 +322,26 @@ export const mergeReticulumDiscussionDrafts = (
   ),
 });
 
+/** What the thread's messages can do. */
+type RowHandlers = {
+  onDelete: (message: any) => void;
+  onEdit: (message: any) => void;
+  onJump: (eventId: unknown) => void;
+  onReaction: (emoji: string, message: any, add: boolean) => void;
+  onReply: (message: any) => void;
+  onScrollTo: (index: number) => void;
+  onSeen: () => void;
+};
+
+const DELETED_REPLY_TARGET = { deleted: true };
+const MISSING_REPLY_TARGET = { missing: true };
+
+const carriesFiles = (message: any) =>
+  message?.images?.length > 0 || message?.attachments?.length > 0;
+
 export const ReticulumDiscussionDialog = ({
   adminsOnly = false,
+  editAdminsOnly,
   canWrite,
   channelExpiryDurationMs,
   channelId,
@@ -294,12 +353,19 @@ export const ReticulumDiscussionDialog = ({
   messages,
   myAddress,
   onClose,
+  onDelete,
+  onEdit,
+  onReaction,
   onRemoveFile,
+  onReplyToChange,
   onSelectFiles,
   onSend,
   onTypingChange,
   open,
+  queuedReferences,
+  reactionReferences,
   replyCount,
+  replyTo = null,
   reticulumGroupAvatarOwnerName,
   reticulumGroupDisplayName,
   reticulumMemberJoinedByAddress,
@@ -308,6 +374,8 @@ export const ReticulumDiscussionDialog = ({
   reticulumMentionUsers,
   reticulumChannelLinkAccess,
   preparingFile,
+  rootEventId,
+  openedFromEventId = '',
   selectedGroup,
 }: ReticulumDiscussionDialogProps) => {
   const theme = useTheme();
@@ -353,6 +421,24 @@ export const ReticulumDiscussionDialog = ({
   const [sending, setSending] = useState(false);
   // A split reply is going out: the composer is locked until it is done.
   const [sendingSplit, setSendingSplit] = useState(false);
+  // The message being edited, and the reply that was begun before.
+  const [editing, setEditing] = useState<any>(null);
+  const editingRef = useRef<any>(null);
+  const begunReplyRef = useRef<Record<string, unknown> | null>(null);
+  const rowHandlersRef = useRef<RowHandlers | null>(null);
+  const rowActions = useMemo<RowHandlers>(
+    () => ({
+      onDelete: (message) => rowHandlersRef.current?.onDelete(message),
+      onEdit: (message) => rowHandlersRef.current?.onEdit(message),
+      onJump: (eventId) => rowHandlersRef.current?.onJump(eventId),
+      onReaction: (emoji, message, add) =>
+        rowHandlersRef.current?.onReaction(emoji, message, add),
+      onReply: (message) => rowHandlersRef.current?.onReply(message),
+      onScrollTo: (index) => rowHandlersRef.current?.onScrollTo(index),
+      onSeen: () => undefined,
+    }),
+    []
+  );
   const splitPlanRef = useRef<ReticulumDiscussionSplitPlan>(NO_SPLIT_PLAN);
   const splitPlanTimerRef = useRef<number | null>(null);
   const splitPlannedAtRef = useRef(0);
@@ -363,7 +449,22 @@ export const ReticulumDiscussionDialog = ({
   const onSendRef = useRef(onSend);
   const onSendWaitersRef = useRef(new Set<() => void>());
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const rootMessage = messages[0] || null;
+  const rootShown = String(messages[0]?.signature || '') === rootEventId;
+  const ownReactionChanges = useOwnReactionChanges(
+    queuedReferences,
+    reactionReferences,
+    myAddress
+  );
+  const messageIndexById = useMemo(
+    () =>
+      new Map(
+        messages.map((message, index) => [
+          String(message?.signature || ''),
+          index,
+        ])
+      ),
+    [messages]
+  );
   const messageById = useMemo(
     () =>
       new Map(
@@ -410,6 +511,12 @@ export const ReticulumDiscussionDialog = ({
     if (size <= MAX_SIZE_MESSAGE) {
       cancelSplitPlanTimer();
       if (splitPlanRef.current !== NO_SPLIT_PLAN) applySplitPlan(NO_SPLIT_PLAN);
+      return;
+    }
+    if (editingRef.current) {
+      // An edit replaces one message, so it is never split.
+      cancelSplitPlanTimer();
+      applySplitPlan(NO_SPLIT_PLAN);
       return;
     }
     if (immediate) cancelSplitPlanTimer();
@@ -489,6 +596,9 @@ export const ReticulumDiscussionDialog = ({
 
   useEffect(() => {
     if (!open) {
+      editingRef.current = null;
+      begunReplyRef.current = null;
+      setEditing(null);
       editor?.commands.clearContent();
       setExpiryDurationMs(undefined);
       resetComposerSize();
@@ -497,6 +607,28 @@ export const ReticulumDiscussionDialog = ({
     }
     setExpiryDurationMs(preferredExpiryDurationMs());
   }, [editor, open, preferredExpiryDurationMs]);
+
+  // The message the window jumped to stands out for a moment, as in the chat.
+  const [markedEventId, setMarkedEventId] = useState('');
+  const markTimerRef = useRef<number | null>(null);
+  const markMessage = useCallback((eventId: string) => {
+    if (markTimerRef.current !== null) {
+      window.clearTimeout(markTimerRef.current);
+    }
+    setMarkedEventId(eventId);
+    markTimerRef.current = window.setTimeout(() => {
+      markTimerRef.current = null;
+      setMarkedEventId('');
+    }, MARKED_MESSAGE_MS);
+  }, []);
+  useEffect(
+    () => () => {
+      if (markTimerRef.current !== null) {
+        window.clearTimeout(markTimerRef.current);
+      }
+    },
+    []
+  );
 
   const isNearEndRef = useRef(true);
   const noteScrollPlace = useCallback(() => {
@@ -515,30 +647,146 @@ export const ReticulumDiscussionDialog = ({
     const isLastNew = last?.signature !== shownLastRef.current;
     shownCountRef.current = open ? messages.length : 0;
     shownLastRef.current = last?.signature;
-    // One that came in further up changes nothing at the end.
+    // One that was deleted, or that came in further up, changes nothing at
+    // the end.
     if (!open || !grew || !(justLoaded || isLastNew)) return;
+    const openedFrom = justLoaded
+      ? messageIndexById.get(openedFromEventId)
+      : undefined;
     const isOwn = last?.sender === myAddress;
     // Who reads further up keeps the place when somebody writes.
     if (!justLoaded && !isOwn && !isNearEndRef.current) return;
     window.requestAnimationFrame(() => {
-      isNearEndRef.current = true;
-      rowVirtualizer.scrollToIndex(messages.length - 1, { align: 'end' });
+      if (openedFrom === undefined) {
+        isNearEndRef.current = true;
+        rowVirtualizer.scrollToIndex(messages.length - 1, { align: 'end' });
+        return;
+      }
+      rowVirtualizer.scrollToIndex(openedFrom, { align: 'center' });
+      noteScrollPlace();
+      markMessage(openedFromEventId);
     });
-  }, [messages, myAddress, open, rowVirtualizer]);
+  }, [
+    markMessage,
+    messageIndexById,
+    messages,
+    myAddress,
+    noteScrollPlace,
+    open,
+    openedFromEventId,
+    rowVirtualizer,
+  ]);
 
-  const send = async () => {
-    if (!canWrite || !editor || sending || preparingFile || loading) return;
+  // Focus waits for the message's menu to close, which takes it back.
+  const focusComposerSoon = () => {
+    window.setTimeout(() => {
+      if (!mountedRef.current || !openRef.current) return;
+      if (editor && !editor.isDestroyed) editor.commands.focus('end');
+    }, 250);
+  };
+
+  const fillComposer = (content: string | Record<string, unknown> | null) => {
+    if (!editor || editor.isDestroyed) return;
+    if (content) editor.commands.setContent(content, false);
+    else editor.commands.clearContent();
+    updateComposerSize(editor, true);
+  };
+
+  const startEdit = (message: any) => {
+    if (!canWrite || !editor || editor.isDestroyed || closeDisabled) return;
+    // A message still sealed for its key can't be edited: its text isn't here.
+    if (message?.reticulumPayloadPending) return;
+    if (!editingRef.current) {
+      begunReplyRef.current = composerHasSendableText(editor.getText())
+        ? (editor.getJSON() as Record<string, unknown>)
+        : null;
+    }
+    editingRef.current = message;
+    setEditing(message);
+    fillComposer(
+      normalizeReticulumChatHtmlContent(message?.messageText || message?.text)
+    );
+    onTypingChange(false);
+    focusComposerSoon();
+  };
+
+  // The reply that was begun before the edit comes back.
+  const endEditRef = useRef<() => void>(() => undefined);
+  const endEdit = () => {
+    const begunReply = begunReplyRef.current;
+    editingRef.current = null;
+    begunReplyRef.current = null;
+    setEditing(null);
+    fillComposer(begunReply);
+    onTypingChange(false);
+  };
+
+  useLayoutEffect(() => {
+    endEditRef.current = endEdit;
+  });
+
+  // Its message was deleted, here or on another device: nothing to edit.
+  const editedMessageGone =
+    editing !== null &&
+    !sending &&
+    messages.length > 0 &&
+    !messageById.has(String(editing?.signature || ''));
+  useEffect(() => {
+    if (editedMessageGone) endEditRef.current();
+  }, [editedMessageGone]);
+
+  const startReply = (message: any) => {
+    if (!canWrite || closeDisabled) return;
+    if (editingRef.current) endEdit();
+    // Every reply here answers the first message unless another is chosen.
+    onReplyToChange(message?.signature === rootEventId ? null : message);
+    focusComposerSoon();
+  };
+
+  /** The composer's text with its mentions made links, as it is sent. */
+  const readComposer = (from: Editor) => {
     const normalizedMentions = normalizeExactReticulumMentions(
-      editor.getJSON() as Record<string, unknown>,
+      from.getJSON() as Record<string, unknown>,
       mentionSuggestions
     );
     if (normalizedMentions.changed) {
-      editor.commands.setContent(normalizedMentions.document, false);
+      from.commands.setContent(normalizedMentions.document, false);
     }
-    const htmlContent = editor.getHTML();
-    const hasText = composerHasSendableText(editor.getText());
+    return {
+      hasText: composerHasSendableText(from.getText()),
+      htmlContent: from.getHTML(),
+      messageText: from.getJSON() as Record<string, unknown>,
+    };
+  };
+
+  const saveEdit = async (from: Editor, message: any) => {
+    const { hasText, htmlContent, messageText } = readComposer(from);
+    if (!hasText && !carriesFiles(message)) return;
+    const size = reticulumDiscussionPayloadSize(messageText);
+    if (size > MAX_SIZE_MESSAGE) {
+      setMessageSize(size);
+      setMessageSizeLimitShakeKey((key) => key + 1);
+      return;
+    }
+    setSending(true);
+    try {
+      const saved = await onEdit(message, { htmlContent, messageText });
+      if (saved && mountedRef.current && editingRef.current === message) {
+        endEdit();
+      }
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const send = async () => {
+    if (!canWrite || !editor || sending || preparingFile || loading) return;
+    if (editingRef.current) {
+      await saveEdit(editor, editingRef.current);
+      return;
+    }
+    const { hasText, htmlContent, messageText } = readComposer(editor);
     if (!hasText && files.length === 0) return;
-    const messageText = editor.getJSON() as Record<string, unknown>;
     // Over the limit, the text goes out as several replies in the thread.
     const plan = planReticulumDiscussionDrafts({
       expiryDurationMs,
@@ -552,6 +800,14 @@ export const ReticulumDiscussionDialog = ({
       applySplitPlan({ splitParts: null, splitError: plan.error });
       setMessageSizeLimitShakeKey((key) => key + 1);
       return;
+    }
+    // The first part names what it answers, as in the chat.
+    if (replyTo) {
+      plan.drafts = plan.drafts.map((draft, index) => ({
+        ...draft,
+        answers: replyTo,
+        ...(index === 0 ? { replyTo } : {}),
+      }));
     }
     const splitReply = plan.drafts.length > 1;
     setSending(true);
@@ -581,6 +837,7 @@ export const ReticulumDiscussionDialog = ({
         mountedRef.current && openRef.current && !editor.isDestroyed;
       if (sent === plan.drafts.length) {
         if (composerKept) {
+          onReplyToChange(null);
           editor.commands.clearContent();
           setExpiryDurationMs(preferredExpiryDurationMs());
           resetComposerSize();
@@ -623,7 +880,9 @@ export const ReticulumDiscussionDialog = ({
   // disabled close button it does nothing while a reply is going out.
   useAndroidBack(
     () => {
-      if (!closeDisabled) onClose();
+      if (closeDisabled) return true;
+      if (editing) endEdit();
+      else onClose();
       return true;
     },
     { enabled: open, priority: BACK_PRIORITY.dialog }
@@ -631,9 +890,11 @@ export const ReticulumDiscussionDialog = ({
 
   // No attachment is taken while a split reply goes out: its later parts are
   // text only, and the parent drops pending files after each reply it sends.
-  const selectFiles = sendingSplit ? undefined : onSelectFiles;
+  // An edit changes the text only: the message keeps its pictures and files.
+  const takesFiles = !sendingSplit && !editing;
+  const selectFiles = takesFiles ? onSelectFiles : undefined;
   const selectGif = async (gif: LibraryGif) => {
-    if (sendingSplit) return;
+    if (!takesFiles) return;
     const turn = threadTurnRef.current;
     const file = await fetchLibraryGifFile(gif);
     // A slow download must not land in the next thread's reply.
@@ -645,8 +906,11 @@ export const ReticulumDiscussionDialog = ({
   // trimming blank lines was enough, so the lip has nothing to say.
   const sendableParts = splitPlan.splitError ? null : splitPlan.splitParts;
   const showSizeLip = overSizeLimit && sendableParts !== 1;
+  // Files picked for a reply wait while a message is being edited.
+  const shownFiles = editing ? [] : files;
   const composerHasContent =
-    composerHasSendableText(editor?.getText()) || files.length > 0;
+    composerHasSendableText(editor?.getText()) ||
+    (editing ? carriesFiles(editing) : files.length > 0);
   const sendDisabled =
     loading || !canWrite || closeDisabled || !composerHasContent;
   const sendLabel = t('core:action.send', {
@@ -658,6 +922,11 @@ export const ReticulumDiscussionDialog = ({
   // or a file is still being prepared, which would land after the discard.
   const discardComposer = () => {
     if (!editor || editor.isDestroyed || closeDisabled) return;
+    if (editing) {
+      endEdit();
+      return;
+    }
+    onReplyToChange(null);
     editor.commands.clearContent();
     // Last first, so every index still points at the file it meant.
     for (let index = files.length - 1; index >= 0; index -= 1) {
@@ -668,6 +937,13 @@ export const ReticulumDiscussionDialog = ({
     // Clearing the editor emits no update, so the typing signal would linger.
     onTypingChange(false);
   };
+
+  const expiryLocked = loading || closeDisabled || Boolean(editing);
+  const expiryLockedReason = editing
+    ? t('group:chat_group.expiry_locked_editing')
+    : t('reticulum:discussion.wait_until_ready', {
+        postProcess: 'capitalizeFirstChar',
+      });
 
   // Phones: the main group composer's corner cluster (expiry, discard, send),
   // which TipTap places down the right edge of the one rounded field. Send and
@@ -686,10 +962,8 @@ export const ReticulumDiscussionDialog = ({
         <ReticulumMessageExpiryButton
           channelExpiryDurationMs={channelExpiryDurationMs}
           corner
-          disabled={loading || closeDisabled}
-          disabledReason={t('reticulum:discussion.wait_until_ready', {
-            postProcess: 'capitalizeFirstChar',
-          })}
+          disabled={expiryLocked}
+          disabledReason={expiryLockedReason}
           onChange={handleExpiryChange}
           value={expiryDurationMs}
         />
@@ -752,6 +1026,10 @@ export const ReticulumDiscussionDialog = ({
     event.preventDefault();
   };
 
+  const writesAdminsOnly = editing
+    ? Boolean(editAdminsOnly?.(editing))
+    : adminsOnly;
+
   const composerEditor = (
     <Tiptap
       collapseFormattingTraySignal={formattingResetKey}
@@ -771,8 +1049,18 @@ export const ReticulumDiscussionDialog = ({
         onTypingChange(composerHasSendableText(nextEditor.getText()));
       }}
       onEnter={send}
+      onKeyDown={(event: KeyboardEvent) => {
+        // Escape leaves the edit or the chosen message before the thread.
+        if (event.key !== 'Escape' || closeDisabled) return false;
+        if (editing) endEdit();
+        else if (replyTo) onReplyToChange(null);
+        else return false;
+        event.preventDefault();
+        event.stopPropagation();
+        return true;
+      }}
       placeholder={
-        adminsOnly
+        writesAdminsOnly
           ? t('group:chat_e2e.composer_admins_only')
           : t('reticulum:discussion.reply_placeholder', {
               postProcess: 'capitalizeFirstChar',
@@ -792,6 +1080,27 @@ export const ReticulumDiscussionDialog = ({
       splitParts={splitPlan.splitParts}
     />
   );
+
+  const targetBanner = editing ? (
+    <ComposerEditBanner
+      desktopIcon={<ExitIcon />}
+      desktopPreview={
+        <ReplyPreview isEdit message={editing} reticulumOnlyContent />
+      }
+      onCancel={() => {
+        if (!closeDisabled) endEdit();
+      }}
+    />
+  ) : replyTo ? (
+    <ComposerReplyPreview
+      message={replyTo}
+      onCancel={() => {
+        if (!closeDisabled) onReplyToChange(null);
+      }}
+      onJumpToMessage={() => rowActions.onJump(replyTo?.signature)}
+      rounded={isMobile}
+    />
+  ) : null;
 
   const preparingStatus = compressingGif ? (
     <ReticulumGifCompressionStatus />
@@ -871,6 +1180,26 @@ export const ReticulumDiscussionDialog = ({
       })}
     </Typography>
   );
+
+  // The rows keep the same handlers through every keystroke in the composer.
+  rowHandlersRef.current = {
+    onDelete: (message) => onDelete?.(message),
+    onEdit: startEdit,
+    onJump: (eventId) => {
+      const index = messageIndexById.get(String(eventId || ''));
+      if (index === undefined) return;
+      rowVirtualizer.scrollToIndex(index, { align: 'center' });
+      markMessage(String(eventId));
+    },
+    onReaction,
+    onReply: startReply,
+    onScrollTo: (index) => {
+      if (index < 0) return;
+      rowVirtualizer.scrollToIndex(index, { align: 'center' });
+      markMessage(String(messages[index]?.signature || ''));
+    },
+    onSeen: () => undefined,
+  };
 
   return (
     <Dialog
@@ -1050,9 +1379,12 @@ export const ReticulumDiscussionDialog = ({
             {rowVirtualizer.getVirtualItems().map((virtualRow) => {
               const index = virtualRow.index;
               const message = messages[index];
-              const reply = message?.repliedTo
-                ? messageById.get(String(message.repliedTo)) || rootMessage
-                : null;
+              const eventId = String(message?.signature || '');
+              const repliedTo = String(message?.repliedTo || '');
+              const reply = messageById.get(repliedTo) || null;
+              const initial = index === 0 && rootShown;
+              const ownChanges = ownReactionChanges.get(eventId);
+              const confirmed = reactionReferences?.[eventId]?.reactions;
               return (
                 <Box
                   data-index={index}
@@ -1072,7 +1404,7 @@ export const ReticulumDiscussionDialog = ({
                     width: '100%',
                   }}
                 >
-                  {(index === 0 || index === 1) && (
+                  {(index === 0 || (index === 1 && rootShown)) && (
                     <Typography
                       sx={{
                         color: 'text.secondary',
@@ -1084,7 +1416,7 @@ export const ReticulumDiscussionDialog = ({
                         textTransform: 'uppercase',
                       }}
                     >
-                      {index === 0
+                      {initial
                         ? t('reticulum:discussion.initial_post', {
                             postProcess: 'capitalizeEachFirstChar',
                           })
@@ -1095,72 +1427,102 @@ export const ReticulumDiscussionDialog = ({
                   )}
                   <Box
                     className={`reticulum-discussion-message ${
-                      index === 0
+                      initial
                         ? 'reticulum-discussion-message--initial'
                         : 'reticulum-discussion-message--reply'
                     }`}
                     sx={{
-                      backgroundColor:
-                        index === 0
-                          ? theme.palette.mode === 'dark'
-                            ? '#1b1f27'
-                            : '#eef2f6'
-                          : theme.palette.mode === 'dark'
-                            ? '#171a21'
-                            : '#f5f7fa',
+                      backgroundColor: initial
+                        ? theme.palette.mode === 'dark'
+                          ? '#1b1f27'
+                          : '#eef2f6'
+                        : theme.palette.mode === 'dark'
+                          ? '#171a21'
+                          : '#f5f7fa',
                       border: '1px solid',
-                      borderColor:
-                        index === 0
-                          ? alpha(theme.palette.primary.main, 0.22)
-                          : alpha(theme.palette.text.primary, 0.08),
+                      borderColor: initial
+                        ? alpha(theme.palette.primary.main, 0.22)
+                        : alpha(theme.palette.text.primary, 0.08),
                       borderRadius: '14px',
-                      boxShadow:
-                        index === 0
-                          ? 'inset 0 1px 0 rgba(255, 255, 255, 0.02)'
-                          : 'none',
+                      boxShadow: initial
+                        ? 'inset 0 1px 0 rgba(255, 255, 255, 0.02)'
+                        : 'none',
                       maxWidth: '100%',
                       minWidth: 0,
                       overflow: 'hidden',
-                      p: index === 0 ? '18px' : '16px 18px',
+                      p: initial ? '18px' : '16px 18px',
                     }}
                   >
-                    <MessageItem
-                      handleReaction={() => undefined}
-                      isLast={index === messages.length - 1}
-                      isPrivate={false}
-                      isTemp={false}
-                      isUpdating={false}
-                      lastSignature={String(messages.at(-1)?.signature || '')}
-                      message={message}
-                      myAddress={myAddress}
-                      onDelete={() => undefined}
-                      onEdit={() => undefined}
-                      onReply={() => undefined}
-                      onSeen={() => undefined}
-                      reactions={null}
-                      reply={reply}
-                      replyIndex={0}
-                      reticulumChatEnabled
-                      reticulumDiscussionRootId={String(
-                        rootMessage?.signature || ''
-                      )}
-                      reticulumDiscussionView
-                      reticulumGroupAvatarOwnerName={
-                        reticulumGroupAvatarOwnerName
+                    {/* As in the chat's list: one that can't be drawn leaves
+                        the others alone. */}
+                    <ErrorBoundary
+                      name="discussion-row"
+                      resetKeys={[message, confirmed, reply]}
+                      fallback={
+                        <Typography sx={{ p: 2 }}>
+                          {t('group:message.generic.invalid_data', {
+                            postProcess: 'capitalizeFirstChar',
+                          })}
+                        </Typography>
                       }
-                      reticulumGroupDisplayName={reticulumGroupDisplayName}
-                      reticulumMemberJoinedByAddress={
-                        reticulumMemberJoinedByAddress
-                      }
-                      reticulumMemberRolesByAddress={
-                        reticulumMemberRolesByAddress
-                      }
-                      reticulumMemberRolesReady={reticulumMemberRolesReady}
-                      reticulumMentionUsers={reticulumMentionUsers}
-                      reticulumChannelLinkAccess={reticulumChannelLinkAccess}
-                      scrollToItem={() => undefined}
-                      selectedGroup={selectedGroup}
-                    />
+                    >
+                      <MessageItem
+                        handleReaction={
+                          canWrite ? rowActions.onReaction : undefined
+                        }
+                        isLast={index === messages.length - 1}
+                        isPrivate={false}
+                        isScrollTarget={
+                          Boolean(markedEventId) &&
+                          markedEventId === message?.signature
+                        }
+                        isTemp={false}
+                        isUpdating={false}
+                        lastSignature={String(messages.at(-1)?.signature || '')}
+                        message={message}
+                        myAddress={myAddress}
+                        onDelete={onDelete ? rowActions.onDelete : undefined}
+                        onEdit={canWrite ? rowActions.onEdit : undefined}
+                        onReply={canWrite ? rowActions.onReply : undefined}
+                        onSeen={rowActions.onSeen}
+                        reactions={
+                          ownChanges
+                            ? applyOwnReactions(
+                                confirmed,
+                                ownChanges,
+                                myAddress
+                              )
+                            : confirmed || null
+                        }
+                        reply={reply}
+                        replyExpiredMeta={
+                          repliedTo && !reply
+                            ? message?.replyTargetDeleted
+                              ? DELETED_REPLY_TARGET
+                              : MISSING_REPLY_TARGET
+                            : null
+                        }
+                        replyIndex={messageIndexById.get(repliedTo) ?? -1}
+                        reticulumChatEnabled
+                        reticulumDiscussionRootId={rootEventId}
+                        reticulumDiscussionView
+                        reticulumGroupAvatarOwnerName={
+                          reticulumGroupAvatarOwnerName
+                        }
+                        reticulumGroupDisplayName={reticulumGroupDisplayName}
+                        reticulumMemberJoinedByAddress={
+                          reticulumMemberJoinedByAddress
+                        }
+                        reticulumMemberRolesByAddress={
+                          reticulumMemberRolesByAddress
+                        }
+                        reticulumMemberRolesReady={reticulumMemberRolesReady}
+                        reticulumMentionUsers={reticulumMentionUsers}
+                        reticulumChannelLinkAccess={reticulumChannelLinkAccess}
+                        scrollToItem={rowActions.onScrollTo}
+                        selectedGroup={selectedGroup}
+                      />
+                    </ErrorBoundary>
                   </Box>
                 </Box>
               );
@@ -1194,6 +1556,9 @@ export const ReticulumDiscussionDialog = ({
           <Box sx={{ flexShrink: 0, mb: showSizeLip ? '6px' : 0 }}>
             {sizeLip}
           </Box>
+          {targetBanner && (
+            <Box sx={{ flexShrink: 0, mb: '6px' }}>{targetBanner}</Box>
+          )}
           <Box
             className="reticulum-discussion-composer__field"
             sx={{
@@ -1211,7 +1576,7 @@ export const ReticulumDiscussionDialog = ({
               padding: '3px 5px',
             }}
           >
-            {(files.length > 0 || preparingFile) && (
+            {(shownFiles.length > 0 || preparingFile) && (
               <Box
                 className="reticulum-discussion-composer__attachments"
                 sx={{
@@ -1219,19 +1584,21 @@ export const ReticulumDiscussionDialog = ({
                   display: 'flex',
                   // Two rows of chips, more scroll. Short of height they give
                   // way down to one row, and the typing row never does.
-                  flexShrink: files.length > 0 ? 1 : 0,
+                  flexShrink: shownFiles.length > 0 ? 1 : 0,
                   flexWrap: 'wrap',
                   gap: '6px',
                   maxHeight: 108,
                   minHeight:
-                    files.length > 0 ? DISCUSSION_PHONE_CHIP_ROW_PX : undefined,
+                    shownFiles.length > 0
+                      ? DISCUSSION_PHONE_CHIP_ROW_PX
+                      : undefined,
                   overflowY: 'auto',
                   pt: '3px',
                   px: '3px',
                 }}
               >
                 {preparingStatus}
-                {files.map((file, index) => (
+                {shownFiles.map((file, index) => (
                   <Box
                     key={`${file.fileName}-${index}`}
                     sx={{
@@ -1295,7 +1662,8 @@ export const ReticulumDiscussionDialog = ({
           }}
         >
           <Box sx={{ mb: showSizeLip ? 1.25 : 0 }}>{sizeLip}</Box>
-          {(files.length > 0 || preparingFile) && (
+          {targetBanner && <Box sx={{ mb: 1 }}>{targetBanner}</Box>}
+          {(shownFiles.length > 0 || preparingFile) && (
             <Box
               sx={{
                 display: 'flex',
@@ -1306,7 +1674,7 @@ export const ReticulumDiscussionDialog = ({
               }}
             >
               {preparingStatus}
-              {files.map((file, index) => (
+              {shownFiles.map((file, index) => (
                 <Box
                   key={`${file.fileName}-${index}`}
                   sx={{
@@ -1362,7 +1730,7 @@ export const ReticulumDiscussionDialog = ({
             <Box sx={{ flex: 1, minWidth: 0 }}>{composerEditor}</Box>
             {/* Phones get the placeholder only, so the field keeps its
                 width. */}
-            {adminsOnly && <AdminsOnlyBadge variant="chip" />}
+            {writesAdminsOnly && <AdminsOnlyBadge variant="chip" />}
             <Tooltip
               title={t('reticulum:discussion.choose_emoji', {
                 postProcess: 'capitalizeFirstChar',
@@ -1402,10 +1770,8 @@ export const ReticulumDiscussionDialog = ({
             >
               <ReticulumMessageExpiryButton
                 channelExpiryDurationMs={channelExpiryDurationMs}
-                disabled={loading || closeDisabled}
-                disabledReason={t('reticulum:discussion.wait_until_ready', {
-                  postProcess: 'capitalizeFirstChar',
-                })}
+                disabled={expiryLocked}
+                disabledReason={expiryLockedReason}
                 onChange={handleExpiryChange}
                 segmented
                 value={expiryDurationMs}

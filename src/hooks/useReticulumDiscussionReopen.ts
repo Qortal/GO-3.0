@@ -8,35 +8,45 @@ type DiscussionItem = { signature?: unknown } | null | undefined;
 type OpenedEvent = {
   groupId?: unknown;
   eventId?: unknown;
+  eventType?: unknown;
   targetEventId?: unknown;
   payloadState?: unknown;
 };
 
+const CHANGE_EVENT_TYPES: ReadonlySet<unknown> = new Set([
+  'edit',
+  'delete',
+  'reaction_add',
+  'reaction_remove',
+]);
+
 /**
- * Whether an event the engine sent touches the open discussion with text
- * that just opened: an encrypted reply, or an edit of one, read before its
- * key came. The discussion is read once, apart from the channel, so it isn't
- * updated by the channel's own copy of the event.
+ * Whether an event the engine sent touches the open discussion: an edit, a
+ * delete or a reaction to one of its messages, or text that just opened, read
+ * before its key came. The discussion is read once, apart from the channel, so
+ * it isn't updated by the channel's own copy of the event.
  */
-export const reticulumDiscussionEventOpened = (
+export const reticulumDiscussionTouchedBy = (
   event: OpenedEvent | null | undefined,
   groupId: number,
   shownEventIds: ReadonlySet<string>
 ): boolean => {
-  if (!event || event.payloadState !== 'opened') return false;
-  if (Number(event.groupId) !== groupId) return false;
+  if (!event || Number(event.groupId) !== groupId) return false;
   const eventId = typeof event.eventId === 'string' ? event.eventId : '';
   const targetEventId =
     typeof event.targetEventId === 'string' ? event.targetEventId : '';
+  const targetsShown = targetEventId !== '' && shownEventIds.has(targetEventId);
+  if (targetsShown && CHANGE_EVENT_TYPES.has(event.eventType)) return true;
   return (
-    (eventId !== '' && shownEventIds.has(eventId)) ||
-    (targetEventId !== '' && shownEventIds.has(targetEventId))
+    event.payloadState === 'opened' &&
+    ((eventId !== '' && shownEventIds.has(eventId)) || targetsShown)
   );
 };
 
 /**
- * Reads the open discussion again (`reload`) when one of its messages opens
- * after it was shown waiting for its key.
+ * Reads the open discussion again (`reload`) when one of its messages is
+ * edited, deleted or reacted to, or opens after it was shown waiting for its
+ * key.
  */
 export const useReticulumDiscussionReopen = ({
   enabled,
@@ -69,7 +79,7 @@ export const useReticulumDiscussionReopen = ({
     const off = window.reticulumChat?.onEvent?.((payload) => {
       if (timer !== null) return;
       if (
-        !reticulumDiscussionEventOpened(
+        !reticulumDiscussionTouchedBy(
           payload?.event as OpenedEvent,
           numericGroupId,
           shownIdsRef.current

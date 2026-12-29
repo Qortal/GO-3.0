@@ -189,6 +189,9 @@ describe('MessageItem reply thumbnail', () => {
   it('has no thumbnail when the original is gone', () => {
     renderItem({ reply: null, replyExpiredMeta: { missing: true } });
     expect(screen.queryByTestId('reply-thumbnail')).toBeNull();
+    expect(
+      screen.getByText("Replied to a message that isn't here")
+    ).toBeInTheDocument();
   });
 
   it('has no thumbnail for a text-only original', () => {

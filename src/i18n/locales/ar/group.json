@@ -1212,6 +1212,13 @@
     "download_failed": "فشل التنزيل",
     "downloading_image": "جارٍ تنزيل الصورة…",
     "edit_message": "تعديل الرسالة",
+    "edit_not_sent": "تعذّر إرسال تعديلك. تبقى الرسالة كما كانت.",
+    "edited_times_few": "تم التعديل {{count}} مرات",
+    "edited_times_many": "تم التعديل {{count}} مرة",
+    "edited_times_one": "تم التعديل {{count}} مرة",
+    "edited_times_other": "تم التعديل {{count}} مرة",
+    "edited_times_two": "تم التعديل {{count}} مرة",
+    "edited_times_zero": "تم التعديل {{count}} مرة",
     "emoji_categories": "فئات الرموز التعبيرية",
     "emoji_category": {
       "activities": "الأنشطة",
@@ -1248,6 +1255,7 @@
     "reaction_settings": "إعدادات التفاعلات",
     "remove_message": "إزالة الرسالة",
     "replied_to_deleted": "ردّ على رسالة محذوفة",
+    "replied_to_missing": "ردّ على رسالة غير موجودة هنا",
     "reply_count_few": "{{count}} ردود",
     "reply_count_many": "{{count}} ردًا",
     "reply_count_one": "{{count}} رد",
@@ -1272,7 +1280,8 @@
     "view_replies_other": "عرض {{count}} رد",
     "view_replies_two": "عرض {{count}} رد",
     "view_replies_zero": "عرض الردود ({{count}})",
-    "waiting_for_key": "في انتظار المفتاح لعرض هذه الرسالة"
+    "waiting_for_key": "في انتظار المفتاح لعرض هذه الرسالة",
+    "whole_conversation": "عرض المحادثة كاملة"
   },
   "mute": {
     "for_15_minutes": "لمدة 15 دقيقة",

@@ -1176,6 +1176,9 @@
     "download_failed": "Échec du téléchargement",
     "downloading_image": "Téléchargement de l'image…",
     "edit_message": "modifier le message",
+    "edit_not_sent": "Votre modification n'a pas pu être envoyée. Le message reste tel qu'il était.",
+    "edited_times_one": "édité {{count}} fois",
+    "edited_times_other": "édité {{count}} fois",
     "emoji_categories": "catégories d'émojis",
     "emoji_category": {
       "activities": "activités",
@@ -1212,6 +1215,7 @@
     "reaction_settings": "réglages des réactions",
     "remove_message": "retirer le message",
     "replied_to_deleted": "A répondu à un message supprimé",
+    "replied_to_missing": "A répondu à un message qui n’est pas ici",
     "reply_count_one": "{{count}} réponse",
     "reply_count_other": "{{count}} réponses",
     "reply_in_discussion": "répondre dans la discussion",
@@ -1228,7 +1232,8 @@
     "verification_failed": "Échec de la vérification",
     "view_replies_one": "voir {{count}} réponse",
     "view_replies_other": "voir {{count}} réponses",
-    "waiting_for_key": "En attente de la clé pour afficher ce message"
+    "waiting_for_key": "En attente de la clé pour afficher ce message",
+    "whole_conversation": "afficher toute la conversation"
   },
   "mute": {
     "for_15_minutes": "Pendant 15 minutes",

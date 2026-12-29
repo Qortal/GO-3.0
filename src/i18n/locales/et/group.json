@@ -1176,6 +1176,9 @@
     "download_failed": "Allalaadimine ebaõnnestus",
     "downloading_image": "Pildi allalaadimine…",
     "edit_message": "muuda sõnumit",
+    "edit_not_sent": "Sinu muudatust ei saanud saata. Sõnum jääb endiseks.",
+    "edited_times_one": "muudetud {{count}} kord",
+    "edited_times_other": "muudetud {{count}} korda",
     "emoji_categories": "emotikonide kategooriad",
     "emoji_category": {
       "activities": "tegevused",
@@ -1212,6 +1215,7 @@
     "reaction_settings": "reaktsioonide seaded",
     "remove_message": "eemalda sõnum",
     "replied_to_deleted": "Vastas kustutatud sõnumile",
+    "replied_to_missing": "Vastas sõnumile, mida siin pole",
     "reply_count_one": "{{count}} vastus",
     "reply_count_other": "{{count}} vastust",
     "reply_in_discussion": "vasta arutelus",
@@ -1228,7 +1232,8 @@
     "verification_failed": "Kontrollimine ebaõnnestus",
     "view_replies_one": "vaata {{count}} vastust",
     "view_replies_other": "vaata {{count}} vastust",
-    "waiting_for_key": "Ootan võtit, et seda sõnumit näidata"
+    "waiting_for_key": "Ootan võtit, et seda sõnumit näidata",
+    "whole_conversation": "näita kogu vestlust"
   },
   "mute": {
     "for_15_minutes": "15 minutiks",

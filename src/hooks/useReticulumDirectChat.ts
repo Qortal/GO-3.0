@@ -32,6 +32,7 @@ import {
   type ReticulumDirectE2eState,
 } from '../lib/reticulum/dmE2eSend';
 import { reticulumPostDeliveryItemFields } from '../components/Chat/reticulumPostDeliveryState';
+import { mergeEditTimes } from '../components/Chat/editTimes';
 import { describeSignerMismatch } from '../utils/reticulumSignerMismatch';
 import {
   keepUnansweredDirectMessage,
@@ -114,6 +115,8 @@ export type ReticulumDmChatMessage = ReturnType<
 type ReticulumDmChatReference = {
   deleted?: boolean;
   edit?: ReticulumDmChatMessage;
+  /** When it was edited, oldest first. */
+  editTimes?: number[];
   reactions?: Record<
     string,
     Array<ReturnType<typeof reticulumDmEventToChatMessage>>
@@ -502,6 +505,10 @@ export const projectReticulumDmEvents = (events: ReticulumDmEvent[]) => {
       // An edit still sealed for its key leaves the message as it was.
       if (reticulumDirectPayloadText(event) === null) continue;
       reference.edit = reticulumDmEventToChatMessage(event);
+      reference.editTimes = mergeEditTimes(
+        reference.editTimes,
+        event.timestamp
+      );
       continue;
     }
 

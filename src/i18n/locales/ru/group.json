@@ -1194,6 +1194,11 @@
     "download_failed": "Ошибка загрузки",
     "downloading_image": "Загрузка изображения…",
     "edit_message": "редактировать сообщение",
+    "edit_not_sent": "Не удалось отправить изменение. Сообщение осталось прежним.",
+    "edited_times_few": "отредактировано {{count}} раза",
+    "edited_times_many": "отредактировано {{count}} раз",
+    "edited_times_one": "отредактировано {{count}} раз",
+    "edited_times_other": "отредактировано {{count}} раза",
     "emoji_categories": "категории эмодзи",
     "emoji_category": {
       "activities": "активность",
@@ -1230,6 +1235,7 @@
     "reaction_settings": "настройки реакций",
     "remove_message": "убрать сообщение",
     "replied_to_deleted": "Ответил на удалённое сообщение",
+    "replied_to_missing": "Ответил(а) на сообщение, которого здесь нет",
     "reply_count_few": "{{count}} ответа",
     "reply_count_many": "{{count}} ответов",
     "reply_count_one": "{{count}} ответ",
@@ -1250,7 +1256,8 @@
     "view_replies_many": "показать {{count}} ответов",
     "view_replies_one": "показать {{count}} ответ",
     "view_replies_other": "показать {{count}} ответа",
-    "waiting_for_key": "Ожидание ключа для показа этого сообщения"
+    "waiting_for_key": "Ожидание ключа для показа этого сообщения",
+    "whole_conversation": "показать всю переписку"
   },
   "mute": {
     "for_15_minutes": "На 15 минут",

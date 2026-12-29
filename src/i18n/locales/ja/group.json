@@ -1176,6 +1176,9 @@
     "download_failed": "ダウンロードに失敗しました",
     "downloading_image": "画像をダウンロード中…",
     "edit_message": "メッセージを編集",
+    "edit_not_sent": "編集を送信できませんでした。メッセージは元のままです。",
+    "edited_times_one": "{{count}} 回編集済み",
+    "edited_times_other": "{{count}} 回編集済み",
     "emoji_categories": "絵文字のカテゴリ",
     "emoji_category": {
       "activities": "アクティビティ",
@@ -1212,6 +1215,7 @@
     "reaction_settings": "リアクション設定",
     "remove_message": "メッセージを消去",
     "replied_to_deleted": "削除されたメッセージに返信しました",
+    "replied_to_missing": "ここにないメッセージに返信しました",
     "reply_count_one": "{{count}} 件の返信",
     "reply_count_other": "{{count}} 件の返信",
     "reply_in_discussion": "ディスカッションで返信",
@@ -1228,7 +1232,8 @@
     "verification_failed": "検証に失敗しました",
     "view_replies_one": "{{count}} 件の返信を表示",
     "view_replies_other": "{{count}} 件の返信を表示",
-    "waiting_for_key": "このメッセージを表示するための鍵を待っています"
+    "waiting_for_key": "このメッセージを表示するための鍵を待っています",
+    "whole_conversation": "会話全体を表示"
   },
   "mute": {
     "for_15_minutes": "15分間",

@@ -21,6 +21,20 @@ marked _shared_ also affect the desktop Hub. The format is based on
   connection, says when a hub turns Your internet address away (for up to 12
   hours), and shows how many Hubs and GOs were heard since the start. Copy
   diagnostics has the same.
+- **The whole conversation from any reply** _(shared)_ — a reply in the chat
+  has a button on the message it answers, and on a phone also an entry in its
+  menu, that show the whole conversation it belongs to, at the place where you
+  were. Until now only the first message of a conversation led there. It also
+  works when that first message has expired or was never received. Somebody
+  else's new message no longer pulls you to the end while you read further up.
+
+### Changed
+
+- **An orange pencil on edited messages** _(shared)_ — it replaces the word
+  "Edited". Point at it, or tap it on a phone, to see when the message was
+  edited, and how often if it was more than once. It now also shows on a
+  message that is joined to the one before it, and on messages edited before
+  the channel was opened; there nothing said so until now.
 
 ### Fixed
 
@@ -72,6 +86,12 @@ marked _shared_ also affect the desktop Hub. The format is based on
   reply for its first message: it counted no replies, didn't show new ones, and
   answers went to that reply. It now has its real first message, also when that
   was deleted or isn't loaded.
+- **Edit, delete, react and reply in a discussion** _(shared)_ — the
+  discussion's own window showed its messages only for reading. There you can
+  now edit and delete your messages, react, and answer a particular one. It
+  also shows the reactions, and follows edits and deletes while it is open.
+- **An edit that couldn't be sent says so** _(shared)_ — the message only
+  stayed pale. It now shows as it was, with a note that the edit wasn't sent.
 
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 

@@ -38,13 +38,11 @@ import {
   type MeasuringVirtualizer,
 } from '../../utils/virtualMeasure';
 import { describeChatRowShape } from './chatRowShape';
+import { mergeEditTimes } from './editTimes';
 import { useTranslation } from 'react-i18next';
 import { mobileChatHeaderCollapsedAtom } from '../../atoms/global';
-import {
-  applyOwnReactions,
-  isReactionQueueItem,
-  OptimisticReactionTracker,
-} from './optimisticReactions';
+import { applyOwnReactions, isReactionQueueItem } from './optimisticReactions';
+import { useOwnReactionChanges } from './useOwnReactionChanges';
 import {
   ChatMediaGalleryContext,
   collectChatMedia,
@@ -2060,39 +2058,11 @@ export const ChatList = ({
     tempMessages,
   ]);
 
-  // The viewer's own reactions show at once, before the send queue has
-  // published them (see optimisticReactions.ts).
-  const optimisticReactionsRef = useRef<OptimisticReactionTracker | null>(null);
-  if (!optimisticReactionsRef.current) {
-    optimisticReactionsRef.current = new OptimisticReactionTracker();
-  }
-  const [optimisticReactionsClock, setOptimisticReactionsClock] = useState(0);
-  const ownReactionChanges = useMemo(
-    () =>
-      optimisticReactionsRef.current!.update(
-        tempChatReferences,
-        (signature, emoji) =>
-          Boolean(
-            (
-              chatReferences?.[signature]?.reactions?.[emoji] as
-                | ReactionItem[]
-                | undefined
-            )?.some((item) => item?.sender === myAddress)
-          ),
-        Date.now()
-      ),
-    // The clock re-runs it when a held reaction's grace runs out.
-    [chatReferences, myAddress, optimisticReactionsClock, tempChatReferences]
+  const ownReactionChanges = useOwnReactionChanges(
+    tempChatReferences,
+    chatReferences,
+    myAddress
   );
-  useEffect(() => {
-    const wait = optimisticReactionsRef.current?.msUntilNextExpiry(Date.now());
-    if (wait == null) return;
-    const timer = window.setTimeout(
-      () => setOptimisticReactionsClock((tick) => tick + 1),
-      wait + 20
-    );
-    return () => window.clearTimeout(timer);
-  }, [ownReactionChanges]);
 
   // Memoize per-row payload so MessageItem receives stable references and memo can skip re-renders
   const processedRows = useMemo(() => {
@@ -2235,6 +2205,11 @@ export const ChatList = ({
                 isEdit: true,
                 editTimestamp:
                   chatReferences[message.signature]?.edit?.timestamp,
+                editTimestamps: mergeEditTimes(
+                  message.editTimestamps,
+                  chatReferences[message.signature]?.editTimes,
+                  chatReferences[message.signature]?.edit?.timestamp
+                ),
                 // A Reticulum DM's "Not encrypted" mark follows the edit shown.
                 ...(typeof chatReferences[message.signature]?.edit
                   ?.reticulumNotEncrypted === 'boolean'

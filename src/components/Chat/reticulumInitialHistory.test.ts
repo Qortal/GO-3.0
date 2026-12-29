@@ -47,6 +47,28 @@ describe('buildReticulumInitialHistoryState', () => {
     expect(again.messages[0]).toBe(opened);
   });
 
+  it('collects the times of all edits of a message', () => {
+    const edit = (signature: string, timestamp: number) =>
+      message(signature, {
+        eventType: 'edit',
+        chatReference: 'message-1',
+        timestamp,
+      });
+    const first = buildReticulumInitialHistoryState([
+      message('message-1'),
+      edit('edit-1', 20),
+    ]);
+    const later = buildReticulumInitialHistoryState(
+      [edit('edit-1', 20), edit('edit-2', 30)],
+      {
+        initialMessages: first.messages,
+        initialChatReferences: first.chatReferences,
+      }
+    );
+    expect(first.chatReferences['message-1'].editTimes).toEqual([20]);
+    expect(later.chatReferences['message-1'].editTimes).toEqual([20, 30]);
+  });
+
   it('preserves ordered message content and refreshes duplicate metadata', () => {
     const reply = message('message-2', {
       repliedTo: 'message-1',

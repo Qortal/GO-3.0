@@ -1176,6 +1176,9 @@
     "download_failed": "Download failed",
     "downloading_image": "Downloading image…",
     "edit_message": "edit message",
+    "edit_not_sent": "Your edit could not be sent. The message stays as it was.",
+    "edited_times_one": "edited {{count}} time",
+    "edited_times_other": "edited {{count}} times",
     "emoji_categories": "emoji categories",
     "emoji_category": {
       "activities": "activities",
@@ -1212,6 +1215,7 @@
     "reaction_settings": "reaction settings",
     "remove_message": "remove message",
     "replied_to_deleted": "Replied to deleted message",
+    "replied_to_missing": "Replied to a message that isn't here",
     "reply_count_one": "{{count}} reply",
     "reply_count_other": "{{count}} replies",
     "reply_in_discussion": "reply in discussion",
@@ -1228,7 +1232,8 @@
     "verification_failed": "Verification failed",
     "view_replies_one": "view {{count}} reply",
     "view_replies_other": "view {{count}} replies",
-    "waiting_for_key": "Waiting for the key to show this message"
+    "waiting_for_key": "Waiting for the key to show this message",
+    "whole_conversation": "show the whole conversation"
   },
   "mute": {
     "for_15_minutes": "For 15 Minutes",

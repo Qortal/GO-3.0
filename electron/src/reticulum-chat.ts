@@ -15863,9 +15863,7 @@ export class ReticulumChatManager extends EventEmitter {
       this.e2eWaitingReopen.delete(id);
       this.e2eWaitingReopen.set(id, entry);
     }
-    while (
-      this.e2eWaitingReopen.size > RETICULUM_CHAT_E2E_WAITING_REOPEN_MAX
-    ) {
+    while (this.e2eWaitingReopen.size > RETICULUM_CHAT_E2E_WAITING_REOPEN_MAX) {
       const oldest = this.e2eWaitingReopen.keys().next().value;
       if (oldest === undefined) break;
       this.e2eWaitingReopen.delete(oldest);
@@ -20205,18 +20203,18 @@ export class ReticulumChatManager extends EventEmitter {
       String(groupId)
     );
     if (channelId && !canReadChannel(channelId)) return [];
-    const messageEvents = this.readMessageHistoryEvents(
-      groupId,
-      channelId,
-      safeLimit,
-      options,
-      silencedAuthors
-    )
-      .filter(
+    const messageEvents = this.messagesWithEditTimes(
+      this.readMessageHistoryEvents(
+        groupId,
+        channelId,
+        safeLimit,
+        options,
+        silencedAuthors
+      ).filter(
         (event) =>
           canReadChannel(event.channelId) && this.localMayReadEventScope(event)
       )
-      .map((event) => this.eventForRenderer(event));
+    );
     const reactionEvents = this.db
       .getReactionEventsForTargets(
         groupId,
@@ -20318,6 +20316,7 @@ export class ReticulumChatManager extends EventEmitter {
     );
   }
 
+  /** The messages of a discussion, its first one first, then their reactions. */
   getDiscussionMessages(
     groupId: number,
     channelId: string,
@@ -20328,15 +20327,47 @@ export class ReticulumChatManager extends EventEmitter {
     if (!this.localChannelReadPredicate(groupId)(normalizedChannelId))
       return [];
     const localAddress = this.localGroupAddresses.get(groupId) || '';
-    return this.db
-      .getDiscussionMessages(
+    const silencedAuthors = this.activeSilencedAuthors(
+      localAddress,
+      'group',
+      String(groupId)
+    );
+    const discussion = this.db.getDiscussionMessages(
+      groupId,
+      normalizedChannelId,
+      eventId,
+      silencedAuthors
+    );
+    // Only this knows for sure which message is the first one: it may be gone,
+    // or its author hidden.
+    const messages = this.messagesWithEditTimes(
+      discussion.messages.filter((event) => this.localMayReadEventScope(event))
+    ).map((event) => ({
+      ...event,
+      discussionRootId: discussion.rootEventId,
+    }));
+    const reactions = this.db
+      .getReactionEventsForTargets(
         groupId,
+        messages.map((event) => event.eventId),
         normalizedChannelId,
-        eventId,
-        this.activeSilencedAuthors(localAddress, 'group', String(groupId))
+        silencedAuthors
       )
       .filter((event) => this.localMayReadEventScope(event))
       .map((event) => this.eventForRenderer(event));
+    return [...messages, ...reactions];
+  }
+
+  /** Messages for the renderer, each with the times it was edited, if any. */
+  private messagesWithEditTimes(messages: ReticulumChatEvent[]) {
+    const editTimes = this.db.getEditTimestampsForMessages(messages);
+    return messages.map((event) => {
+      const editTimestamps = editTimes.get(event.eventId);
+      return {
+        ...this.eventForRenderer(event),
+        ...(editTimestamps ? { editTimestamps } : {}),
+      };
+    });
   }
 
   private eventForRenderer(
@@ -21402,19 +21433,19 @@ export class ReticulumChatManager extends EventEmitter {
     ) {
       return [];
     }
-    const visibleEvents = (
-      await this.filterEventsForRequesterReadAccess(
-        groupId,
-        events,
-        localAddress
-      )
-    )
-      .filter(
+    const visibleEvents = this.messagesWithEditTimes(
+      (
+        await this.filterEventsForRequesterReadAccess(
+          groupId,
+          events,
+          localAddress
+        )
+      ).filter(
         (event) =>
           canReadChannel(event.channelId) &&
           !silencedAuthors.has(event.authorAddress)
       )
-      .map((event) => this.eventForRenderer(event));
+    );
     this.requestMissingReplyTargets(groupId, visibleEvents);
     return visibleEvents;
   }

@@ -368,15 +368,35 @@ describe('MessageItem touch targets', () => {
       expect(screen.getByText('No expiry')).toBeInTheDocument();
     });
 
-    it('keeps a thread read-only: no tap popup, a long press only copies', async () => {
+    it('offers the same in the window of a conversation', async () => {
       const { container } = renderItem(
         post({ sender: ME, senderAddress: ME }),
         {
+          onOpenReticulumDiscussion: undefined,
           reticulumDiscussionView: true,
         }
       );
       await tapRow(container, 120, 300);
-      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      expect(
+        screen.getAllByRole('menuitem').map((item) => item.textContent)
+      ).toEqual(['Reply', 'Copy', 'Edit', 'Delete']);
+      expect(
+        screen.getByRole('group', { name: 'Quick reactions' })
+      ).toBeInTheDocument();
+    });
+
+    it('only copies where nothing can be written', async () => {
+      const { container } = renderItem(
+        post({ sender: ME, senderAddress: ME }),
+        {
+          handleReaction: undefined,
+          onDelete: undefined,
+          onEdit: undefined,
+          onOpenReticulumDiscussion: undefined,
+          onReply: undefined,
+          reticulumDiscussionView: true,
+        }
+      );
       fireEvent.contextMenu(row(container), { clientX: 120, clientY: 300 });
       expect(
         screen.getAllByRole('menuitem').map((item) => item.textContent)

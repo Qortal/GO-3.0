@@ -41,6 +41,7 @@ export const isDisabledTyping = false;
 
 type ReticulumChatHookEvent = {
   authorAddress?: unknown;
+  discussionRootId?: string;
   eventId?: unknown;
   groupId?: unknown;
   senderName?: unknown;

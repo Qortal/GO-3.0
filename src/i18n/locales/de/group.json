@@ -1176,6 +1176,9 @@
     "download_failed": "Download fehlgeschlagen",
     "downloading_image": "Bild wird heruntergeladen…",
     "edit_message": "Nachricht bearbeiten",
+    "edit_not_sent": "Deine Änderung konnte nicht gesendet werden. Die Nachricht bleibt, wie sie war.",
+    "edited_times_one": "{{count}}-mal bearbeitet",
+    "edited_times_other": "{{count}}-mal bearbeitet",
     "emoji_categories": "Emoji-Kategorien",
     "emoji_category": {
       "activities": "Aktivitäten",
@@ -1212,6 +1215,7 @@
     "reaction_settings": "Reaktionseinstellungen",
     "remove_message": "Nachricht entfernen",
     "replied_to_deleted": "Hat auf eine gelöschte Nachricht geantwortet",
+    "replied_to_missing": "Hat auf eine Nachricht geantwortet, die nicht hier ist",
     "reply_count_one": "{{count}} Antwort",
     "reply_count_other": "{{count}} Antworten",
     "reply_in_discussion": "in der Diskussion antworten",
@@ -1228,7 +1232,8 @@
     "verification_failed": "Überprüfung fehlgeschlagen",
     "view_replies_one": "{{count}} Antwort anzeigen",
     "view_replies_other": "{{count}} Antworten anzeigen",
-    "waiting_for_key": "Warte auf den Schlüssel, um diese Nachricht anzuzeigen"
+    "waiting_for_key": "Warte auf den Schlüssel, um diese Nachricht anzuzeigen",
+    "whole_conversation": "die ganze Unterhaltung anzeigen"
   },
   "mute": {
     "for_15_minutes": "Für 15 Minuten",
