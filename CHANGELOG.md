@@ -12,6 +12,11 @@ marked _shared_ also affect the desktop Hub. The format is based on
 
 ## [Unreleased]
 
+## [0.0.23] — 2026-12-29 (GO 3.0)
+
+People find each other again: with GO 0.0.22, more and more phones said
+"Online" with one node or none, and "Offline" some minutes later.
+
 ### Added
 
 - **GO says what is going on while nobody is there** _(mobile)_ — the top of
@@ -97,6 +102,13 @@ marked _shared_ also affect the desktop Hub. The format is based on
 - **Less work for strangers** _(mobile)_ — announcements of strangers that are
   held back anyway no longer have their signatures checked first. That was
   most of what a phone with a busy hub did.
+- **Less battery with GO in the background** _(shared)_ — once GO had more than
+  four neighbours in the network, it checked them about seven times a second
+  without a pause. It rests now until something changes.
+- **Fewer questions for the way to somebody** _(shared)_ — a file or an older
+  message from somebody who can't be reached made GO ask the whole network for
+  the way to them each second, once for each connection it wanted. It asks once
+  in five seconds now, for all of them.
 - **Back online at once** _(mobile)_ — Android takes the network away from an
   app in the background, on newer phones after a minute already. GO tried again
   with ever longer waits, so it could still say "Offline" up to a minute after
@@ -104,6 +116,13 @@ marked _shared_ also affect the desktop Hub. The format is based on
   Android gives the network back, and says "Connecting" while it does.
   Connections that only look as if they still worked, as after a tunnel, are
   noticed within half a minute instead of one and a half and made anew.
+- **Less mobile data** _(mobile)_ — on mobile data your phone handed out older
+  messages and files of others to whoever asked for them, about a megabyte a
+  minute, and kept up to twelve neighbours that each sent it the same news. It
+  now hands out what others can't get elsewhere: your own messages and files,
+  your direct chats and what your other devices need. Of the rest it gives
+  100 KB a minute and says that it is busy, so they ask somebody else. Three
+  neighbours are enough there. On Wi-Fi all is as before.
 - **No more shut-outs by a hub** _(mobile)_ — a hub takes nothing more from an
   internet address for 12 hours after six connections that ended within 20
   seconds. Closing GO soon after opening it made such short connections. GO
@@ -149,20 +168,6 @@ marked _shared_ also affect the desktop Hub. The format is based on
   the friend. The same went for removing one. When a friend can't be added, GO
   now says why: the address is mistyped, the account is still loading, or the
   message that tells them couldn't be sent.
-- **Less battery with GO in the background** _(shared)_ — once GO had more than
-  four neighbours in the network, it checked them about seven times a second
-  without a pause. It rests now until something changes.
-- **Fewer questions for the way to somebody** _(shared)_ — a file or an older
-  message from somebody who can't be reached made GO ask the whole network for
-  the way to them each second, once for each connection it wanted. It asks once
-  in five seconds now, for all of them.
-- **Less mobile data** _(mobile)_ — on mobile data your phone handed out older
-  messages and files of others to whoever asked for them, about a megabyte a
-  minute, and kept up to twelve neighbours that each sent it the same news. It
-  now hands out what others can't get elsewhere: your own messages and files,
-  your direct chats and what your other devices need. Of the rest it gives
-  100 KB a minute and says that it is busy, so they ask somebody else. Three
-  neighbours are enough there. On Wi-Fi all is as before.
 
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 
