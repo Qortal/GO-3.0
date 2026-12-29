@@ -1,8 +1,9 @@
 """Checks for the runtime overlay profile in qortal_presence_host.py.
 
 The bridge command ``configure_overlay_profile`` switches the overlay caps
-between the phone ("leaf", 6 + 6), desktop ("full", 12 + 8) and mobile data
-("metered", 2 + 1) sizes. This runs the host's wrapper against a small stand-in for presence_bridge:
+between the phone ("leaf" and, on mobile data, "metered", 6 + 6) and desktop
+("full", 12 + 8) sizes. This runs the host's wrapper against a small stand-in
+for presence_bridge:
 
     python3 android/app/src/test/python/test_presence_host_overlay_profile.py
 
@@ -147,35 +148,56 @@ def _with_links(pb, *links):
     )
 
 
-def test_on_mobile_data_the_least_useful_links_are_closed():
+def test_on_mobile_data_there_are_as_many_neighbours_as_on_wifi():
+    """Only Hubs pass on who else is there. With fewer neighbours all of them
+    can be phones, and then GO sees nobody for as long as the links last."""
     import qortal_presence_host as h
 
     pb = _fake_bridge()
     h._apply_mobile_overlay_limits(pb)
     h._install_overlay_profile_command(pb)
+    on_wifi = _caps(pb)
+    links = [(f"out{n}", False, n) for n in range(6)]
+    links += [(f"in{n}", True, n) for n in range(6)]
+    _with_links(pb, *links)
+    pb.handle_command(_cmd("1", "metered"))
+    assert _caps(pb) == on_wifi == (6, 6, 6, 4, 24), _caps(pb)
+    assert pb.closed == [], pb.closed
+    assert len(pb._active_overlay_neighbors) == 6
+    assert len(pb._inbound_overlay_neighbors) == 6
+
+
+def test_from_the_charger_to_mobile_data_the_least_useful_links_are_closed():
+    import qortal_presence_host as h
+
+    pb = _fake_bridge()
+    h._install_overlay_profile_command(pb)
+    pb.handle_command(_cmd("0", "full"))
     _with_links(
         pb,
-        ("a", False, 5),
-        ("b", False, 1),
-        ("c", False, 4),
-        ("d", False, 3),
+        *[(f"out{n}", False, n) for n in range(10, 18)],
+        *[(f"in{n}", True, n) for n in range(10, 17)],
         ("own", False, 0),
-        ("x", True, 2),
-        ("y", True, 6),
         ("call", True, 0),
     )
     pb._active_overlay_neighbors["no link now"] = 0.0
     pb.pinned = {"own", "call", "pinned, no link yet"}
     pb.handle_command(_cmd("1", "metered"))
-    assert _caps(pb) == (2, 1, 2, 2, 15), _caps(pb)
+    assert _caps(pb) == (6, 6, 6, 4, 24), _caps(pb)
     assert pb.closed == [
-        ("link-b", "link_pressure"),
-        ("link-d", "link_pressure"),
-        ("link-x", "link_pressure"),
+        ("link-out10", "link_pressure"),
+        ("link-out11", "link_pressure"),
+        ("link-in10", "link_pressure"),
     ], pb.closed
     # They aren't linked again: the lists hold only the ones that stay.
-    assert set(pb._active_overlay_neighbors) == {"a", "c", "own"}
-    assert set(pb._inbound_overlay_neighbors) == {"y", "call"}
+    assert set(pb._active_overlay_neighbors) == {
+        *(f"out{n}" for n in range(12, 18)),
+        "own",
+    }
+    assert set(pb._inbound_overlay_neighbors) == {
+        *(f"in{n}" for n in range(11, 17)),
+        "call",
+    }
 
     # Said again, or back on Wi-Fi: nothing is closed.
     pb.closed.clear()
@@ -190,7 +212,9 @@ def test_on_mobile_data_who_is_in_a_call_keeps_the_link():
     pb = _fake_bridge()
     h._apply_mobile_overlay_limits(pb)
     h._install_overlay_profile_command(pb)
-    _with_links(pb, ("a", False, 5), ("b", False, 4), ("talking", False, 0))
+    _with_links(
+        pb, *[(f"p{n}", False, n) for n in range(1, 7)], ("talking", False, 0)
+    )
     pb._audio_links_by_id = {"audio": {"peerPresenceHash": "TALKING"}}
     pb.handle_command(_cmd("1", "metered"))
     assert pb.closed == [] and "talking" in pb._active_overlay_neighbors
@@ -202,7 +226,12 @@ def test_on_mobile_data_a_second_old_link_does_not_count():
     pb = _fake_bridge()
     h._apply_mobile_overlay_limits(pb)
     h._install_overlay_profile_command(pb)
-    _with_links(pb, ("best", False, 9), ("b", False, 4), ("c", False, 3))
+    _with_links(
+        pb,
+        *[(f"p{n}", False, n) for n in range(4, 9)],
+        ("best", False, 9),
+        ("c", False, 3),
+    )
     links = pb._overlay_links_by_id
     links["old-best"] = {"peerPresenceHash": "best", "incoming": False, "use": 1}
     links["old-c"] = {"peerPresenceHash": "c", "incoming": False, "use": 0}
@@ -210,7 +239,10 @@ def test_on_mobile_data_a_second_old_link_does_not_count():
     pb.handle_command(_cmd("1", "metered"))
     # Whoever leaves does so with every link.
     assert [link for link, _why in pb.closed] == ["old-c", "link-c"], pb.closed
-    assert set(pb._active_overlay_neighbors) == {"best", "b"}
+    assert set(pb._active_overlay_neighbors) == {
+        "best",
+        *(f"p{n}" for n in range(4, 9)),
+    }
 
 
 def test_on_mobile_data_while_somebody_else_comes_in():
@@ -228,7 +260,7 @@ def test_on_mobile_data_while_somebody_else_comes_in():
     pb = _fake_bridge()
     h._apply_mobile_overlay_limits(pb)
     h._install_overlay_profile_command(pb)
-    _with_links(pb, *[(name, False, use) for use, name in enumerate("abcdef")])
+    _with_links(pb, *[(name, False, use) for use, name in enumerate("abcdefghij")])
     pb._active_overlay_neighbors = Meanwhile(pb._active_overlay_neighbors)
     pb.handle_command(_cmd("1", "metered"))
     assert len(pb.closed) == 4, pb.closed
@@ -241,12 +273,13 @@ def test_on_mobile_data_before_there_is_a_link():
     h._apply_mobile_overlay_limits(pb)
     h._install_overlay_profile_command(pb)
     pb.handle_command(_cmd("1", "metered"))
-    assert pb.responses[-1][1] is True and _caps(pb)[:2] == (2, 1)
+    assert pb.responses[-1][1] is True and _caps(pb)[:2] == (6, 6)
 
 
 if __name__ == "__main__":
     test_overlay_profile_switch()
-    test_on_mobile_data_the_least_useful_links_are_closed()
+    test_on_mobile_data_there_are_as_many_neighbours_as_on_wifi()
+    test_from_the_charger_to_mobile_data_the_least_useful_links_are_closed()
     test_on_mobile_data_who_is_in_a_call_keeps_the_link()
     test_on_mobile_data_a_second_old_link_does_not_count()
     test_on_mobile_data_while_somebody_else_comes_in()
