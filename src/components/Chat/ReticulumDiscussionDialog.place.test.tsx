@@ -60,25 +60,28 @@ const message = (at: number, sender = 'Qremote') => ({
 });
 const there = Array.from({ length: 12 }, (_, index) => message(index * 10));
 const nothing = () => undefined;
+const props: any = {
+  canWrite: true,
+  channelId: 'general',
+  compressingGif: false,
+  files: [],
+  loading: false,
+  membersWithNames: [],
+  myAddress: 'Qme',
+  onClose: nothing,
+  onRemoveFile: nothing,
+  onSelectFiles: nothing,
+  onSend: async () => true,
+  onTypingChange: nothing,
+  open: true,
+  preparingFile: false,
+  selectedGroup: 7,
+};
 const dialog = (messages: unknown[]) => (
   <ReticulumDiscussionDialog
-    canWrite
-    channelId="general"
-    compressingGif={false}
-    files={[]}
-    loading={false}
-    membersWithNames={[]}
+    {...props}
     messages={messages}
-    myAddress="Qme"
-    onClose={nothing}
-    onRemoveFile={nothing}
-    onSelectFiles={nothing}
-    onSend={async () => true}
-    onTypingChange={nothing}
-    open
-    preparingFile={false}
     replyCount={messages.length - 1}
-    selectedGroup={7}
   />
 );
 

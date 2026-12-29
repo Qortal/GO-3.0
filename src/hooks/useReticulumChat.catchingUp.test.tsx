@@ -132,7 +132,9 @@ describe.each(chats)('missed messages in %s', (_name, useChat, emit, quick) => {
     const sizes: number[] = [];
     const hook = renderHook(() => {
       const chat = useChat();
-      if (sizes.at(-1) !== chat.events.length) sizes.push(chat.events.length);
+      if (sizes[sizes.length - 1] !== chat.events.length) {
+        sizes.push(chat.events.length);
+      }
       return chat;
     });
     await wait(50);

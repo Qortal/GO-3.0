@@ -18,7 +18,10 @@ const virtualizer = vi.hoisted(() => ({
   },
   /** Messages whose row has no height. */
   flat: new Set<string>(),
-  getTotalSize: () => virtualizer.measurementsCache.at(-1)?.end ?? 0,
+  getTotalSize: () => {
+    const { measurementsCache: rows } = virtualizer;
+    return rows[rows.length - 1]?.end ?? 0;
+  },
   getVirtualItems: () => virtualizer.measurementsCache,
   isScrolling: false,
   getOffsetForIndex: (index: number, align: 'start' | 'end') =>
