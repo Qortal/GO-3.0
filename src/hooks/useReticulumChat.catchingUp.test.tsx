@@ -83,6 +83,15 @@ beforeEach(() => {
       'Date',
     ],
   });
+  // The id of a direct chat is a hash, else made outside of the fake time.
+  vi.spyOn(crypto.subtle, 'digest').mockImplementation(
+    async (_algorithm, data) =>
+      new Uint8Array(
+        createHash('sha256')
+          .update(data as Uint8Array)
+          .digest()
+      ).buffer
+  );
   resetChatWarmCacheForTests();
   const nothing = () => () => undefined;
   Object.defineProperty(window, 'reticulumChat', {
@@ -113,6 +122,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   delete (window as any).reticulumChat;
 });
 
@@ -124,12 +134,7 @@ describe.each(chats)('missed messages in %s', (_name, useChat, emit, quick) => {
       if (sizes.at(-1) !== chat.events.length) sizes.push(chat.events.length);
       return chat;
     });
-    // The conversation's id is a hash, made outside of the fake time.
-    for (let turn = 0; turn < 50; turn += 1) {
-      await act(() => new Promise<void>((resolve) => setImmediate(resolve)));
-      await wait(1);
-      if (hook.result.current.initialHistoryReady) break;
-    }
+    await wait(50);
     expect(hook.result.current.initialHistoryReady).toBe(true);
     sizes.length = 0;
     return { hook, sizes };
