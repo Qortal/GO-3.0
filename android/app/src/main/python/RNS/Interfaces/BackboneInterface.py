@@ -58,6 +58,7 @@ class BackboneInterface(Interface):
     DP_IC_MID_WM_PCT    = 68
     DP_IC_LOW_WM_PCT    = 10
     DP_IC_INTERVAL      = 0.250
+    DP_IC_MAX_HOLD      = 12.0 # Qortal patch: seconds
     DP_IC_TRIGGER       = 1.5
     DP_IC_RCVBUF        = 32768
     DP_IC_IF_HEADROOM   = 32
@@ -413,7 +414,7 @@ class BackboneInterface(Interface):
                 selected = producers[0]
 
                 now   = time.time()
-                span  = now - BackboneInterface._dp_ic_snapshot
+                span  = max(now - BackboneInterface._dp_ic_snapshot, 0.001) # Qortal patch: as below
                 total = sum(iface.dp_ingress_packets for iface in producers)
                 avail = sum(iface.dp_ingress_bytes for iface in interfaces) / span
                 share = selected.dp_ingress_packets / total
@@ -422,7 +423,7 @@ class BackboneInterface(Interface):
                 data  = selected.dp_ingress_bytes
                 pkts  = selected.dp_ingress_packets
                 alloc = 1/((max(len(interfaces), BackboneInterface.DP_IC_IF_HEADROOM))*BackboneInterface.DP_IC_PENALTY)
-                hold = (avail/(avail*alloc))*span
+                hold = min((avail/max(avail*alloc, 1))*span, BackboneInterface.DP_IC_MAX_HOLD) # Qortal patch: as below
 
                 if BackboneInterface.__throttle_ingress(selected, hold=hold):
                     taken = time.time()-st
@@ -557,7 +558,9 @@ class BackboneInterface(Interface):
                                     data  = selected.dp_ingress_bytes
                                     pkts  = selected.dp_ingress_packets
                                     alloc = 1/((max(len(interfaces), BackboneInterface.DP_IC_IF_HEADROOM))*BackboneInterface.DP_IC_PENALTY)
-                                    hold = (avail/max(avail*alloc, 1))*span
+                                    # Qortal patch: 48 times the time since the last look, which on a
+                                    # phone that slept meanwhile is a day.
+                                    hold = min((avail/max(avail*alloc, 1))*span, BackboneInterface.DP_IC_MAX_HOLD)
 
                                     if BackboneInterface.__throttle_ingress(selected, hold=hold):
                                         taken = time.time()-st
@@ -597,8 +600,10 @@ class BackboneInterface(Interface):
                                 BackboneInterface.stop_reading(fileno)
                                 continue
 
-                            if fileno in BackboneInterface.spawned_interface_filenos:
-                                spawned_interface = BackboneInterface.spawned_interface_filenos[fileno]
+                            # Qortal patch: looked up once. Another thread may take the number out
+                            # meanwhile, and this one would end: no hub is read any more then.
+                            spawned_interface = BackboneInterface.spawned_interface_filenos.get(fileno)
+                            if spawned_interface:
                                 client_socket = spawned_interface.socket
                                 socket_valid = client_socket and fileno == client_socket.fileno()
                                 if socket_valid and (event & select.EPOLLIN) and not spawned_interface.dp_ingress_gated:

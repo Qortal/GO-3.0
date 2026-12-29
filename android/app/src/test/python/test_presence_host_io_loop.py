@@ -16,6 +16,8 @@ import struct
 import sys
 import threading
 import time
+import types
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "main", "python"))
@@ -51,6 +53,7 @@ class Hub(Client):
 def _setup():
     RNS.Reticulum.panic_on_interface_error = False
     h._tune_rns_for_battery()
+    _as_rns_sets_it_up(types.SimpleNamespace())
     Backbone.start()
     assert _wait_for(lambda: Backbone.epoll is not None and _loop_thread())
 
@@ -213,6 +216,62 @@ def test_the_number_of_a_connection_that_just_ended():
     assert _wait_for(lambda: other.frames == [b"\x01\x02"]) and other.online
     other.socket.close()
     kept[0].close()
+
+
+def test_a_number_that_is_taken_out_while_the_loop_looks():
+    """By a redial. An exception would end the loop, and no hub is read again."""
+    _setup()
+    hub, stays = Hub(), Hub("stays")
+    far, stays_far = _connected(hub), _connected(stays)
+    number = hub.socket.fileno()
+
+    class Table(dict):
+        def __contains__(self, key):
+            found = super().__contains__(key)
+            if key == number:
+                self.pop(number, None)
+            return found
+
+    saved = Backbone.spawned_interface_filenos
+    Backbone.spawned_interface_filenos = Table(saved)
+    try:
+        far.sendall(b"\x7e\x01\x02\x7e")
+        time.sleep(0.2)
+        stays_far.sendall(b"\x7e\x03\x04\x7e")
+        assert _wait_for(lambda: stays.frames == [b"\x03\x04"])
+        assert _loop_thread()
+    finally:
+        saved.pop(number, None)
+        Backbone.spawned_interface_filenos = saved
+    for sock in (hub.socket, far, stays.socket, stays_far):
+        sock.close()
+
+
+# ── a hub that sends more than GO can keep up with ─────────────────────────
+
+
+def test_it_is_read_again_after_some_seconds():
+    """RNS stops reading it for 48 times the time since it last looked."""
+    _setup()
+    seconds = Backbone.DP_IC_MAX_HOLD
+    assert seconds <= 12.0
+    queue = types.SimpleNamespace(qsize=lambda *_: 0)
+    with mock.patch.object(RNS.Transport, "inbound_queues", queue):
+        for at_once in (True, False):
+            for counted in (5000, 0):  # nothing yet: just after a look
+                hub = Hub()
+                far = _connected(hub)
+                queue.qsize = lambda *_: 0 if at_once else 900
+                hub.dp_ingress_bytes = counted
+                Backbone._dp_ic_snapshot = time.time() - 600  # it slept
+                hub.dp_ingress_packets = 50  # from here on a look finds it
+                if at_once:
+                    Backbone._throttle_immediate(900)
+                assert _wait_for(lambda: hub.dp_ingress_hold if counted else hub.dp_ingress_gated)
+                assert (hub.dp_ingress_hold or 0) - time.time() <= seconds
+                Backbone.spawned_interface_filenos.pop(hub.socket.fileno())
+                hub.socket.close()
+                far.close()
 
 
 def test_taken_out_whatever_the_table_says():
