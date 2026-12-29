@@ -123,7 +123,7 @@ describe('reticulum status on coming back', () => {
     const off = subscribeReticulumStatus(({ phase }) => phases.push(phase));
     allowReticulumStart();
     await vi.advanceTimersByTimeAsync(100_000);
-    expect(phases.at(-1)).toBe('online');
+    expect(phases[phases.length - 1]).toBe('online');
 
     // The page stands still soon after GO has left the screen.
     setHidden(true);
@@ -133,10 +133,10 @@ describe('reticulum status on coming back', () => {
     phases.length = 0;
     runFrame();
     await vi.advanceTimersByTimeAsync(500);
-    expect(phases.at(-1)).toBe('connecting');
+    expect(phases[phases.length - 1]).toBe('connecting');
     getStatus.mockResolvedValue(online);
     await vi.advanceTimersByTimeAsync(3_000);
-    expect(phases.at(-1)).toBe('online');
+    expect(phases[phases.length - 1]).toBe('online');
     expect(phases).not.toContain('offline');
     off();
   });
