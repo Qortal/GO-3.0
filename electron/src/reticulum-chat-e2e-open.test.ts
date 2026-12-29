@@ -2106,6 +2106,70 @@ describe('reticulum chat: older private-group payloads waiting for their key', (
     manager.close();
   });
 
+  it("lists the files of encrypted messages only for an account that opens them, and an admins' message only for admins", async () => {
+    const held = (name: string) =>
+      JSON.stringify({
+        messageText: '',
+        attachments: [
+          { reticulumResource: true, fileHash: `hash-${name}`, fileName: name },
+        ],
+      });
+    const listed = async (admin: boolean, withKey: boolean) => {
+      const { manager } = makeManager({ admin });
+      const author = identity();
+      (manager as any).db.insertEvent(
+        signGroupEvent(author, {
+          eventId: 'older',
+          encryptedPayload: legacyGroupPayload(1, groupKey(9), held('older')),
+        }),
+        false
+      );
+      (manager as any).db.insertEvent(
+        signGroupEvent(author, {
+          eventId: 'sealed',
+          authorSeq: 2,
+          plaintext: held('sealed'),
+          seal: { scope: 'g', key: groupKey(9) },
+        }),
+        false
+      );
+      (manager as any).db.insertEvent(
+        signGroupEvent(author, {
+          eventId: 'for-admins',
+          plaintext: held('for-admins'),
+          seal: { scope: 'a', key: groupKey(11) },
+        }),
+        false
+      );
+      if (withKey) {
+        manager.setE2eKeys({
+          group: [
+            { groupId: GROUP_ID, scope: 'g', keyNumber: 1, key: groupKey(9) },
+            { groupId: GROUP_ID, scope: 'a', keyNumber: 1, key: groupKey(11) },
+          ],
+        });
+      }
+      const page = await manager.listGroupFiles(GROUP_ID);
+      manager.close();
+      return page.entries
+        .map(
+          (entry) =>
+            `${entry.eventId}${entry.adminsOnly ? ' (admins)' : ''}: ${entry.attachments[0].fileName}`
+        )
+        .sort();
+    };
+    expect(await listed(false, false)).toEqual([]);
+    expect(await listed(false, true)).toEqual([
+      'older: older',
+      'sealed: sealed',
+    ]);
+    expect(await listed(true, true)).toEqual([
+      'for-admins (admins): for-admins',
+      'older: older',
+      'sealed: sealed',
+    ]);
+  });
+
   it("shows nothing again for an older payload its new key doesn't open", async () => {
     const { manager } = makeManager();
     const author = identity();

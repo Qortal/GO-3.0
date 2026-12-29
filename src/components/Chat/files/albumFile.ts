@@ -37,7 +37,7 @@ export type AlbumFile = {
 const text = (value: unknown): string =>
   typeof value === 'string' ? value : '';
 
-const scopeOf = (
+export const chatFileScopeOf = (
   message: any,
   myAddress: string,
   shownGroupId: unknown
@@ -100,7 +100,7 @@ export function albumFileOf(
     previewUrl: filePreviewAddress(manifest.metadata),
     manifest,
     small: smallFileOf(manifest),
-    scope: scopeOf(message, myAddress, groupId),
+    scope: chatFileScopeOf(message, myAddress, groupId),
     eventId: text(message.signature) || text(message.tempSignature),
   };
 }

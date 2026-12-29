@@ -139,7 +139,35 @@
   },
   "chat_files": {
     "album_picture": "фото {{number}} из {{total}}",
-    "album_video": "видео {{number}} из {{total}}"
+    "album_video": "видео {{number}} из {{total}}",
+    "download": "Скачать {{fileName}}, {{size}}",
+    "list": {
+      "empty": "Здесь пока ничего нет",
+      "everyone": "Все",
+      "failed": "Не удалось прочитать, чем делились в этом чате.",
+      "further": "Искать раньше",
+      "group_link": "Ссылка на группу",
+      "kinds": {
+        "files": "Файлы",
+        "gifs": "GIF",
+        "links": "Ссылки",
+        "media": "Медиа",
+        "sound": "Звук"
+      },
+      "kinds_label": "Виды",
+      "looking": "Запрашиваем старые сообщения у остальных",
+      "more": "Ещё",
+      "nothing_found": "Ничего не найдено",
+      "nothing_older": "Более старые сообщения не пришли",
+      "only_from": "Только от",
+      "open_q_manager": "Открыть Q-Manager",
+      "reached": "Самое раннее: {{day}}",
+      "reading": "Чтение сообщений",
+      "search": "Поиск файлов",
+      "show_in_chat": "Показать в чате",
+      "title": "Файлы"
+    },
+    "more": "Ещё: {{fileName}}"
   },
   "chat_group": {
     "admins_area_only": "Этот раздел доступен администраторам группы.",

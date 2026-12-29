@@ -135,7 +135,35 @@
   },
   "chat_files": {
     "album_picture": "foto {{number}} di {{total}}",
-    "album_video": "video {{number}} di {{total}}"
+    "album_video": "video {{number}} di {{total}}",
+    "download": "Scarica {{fileName}}, {{size}}",
+    "list": {
+      "empty": "Ancora niente qui",
+      "everyone": "Tutti",
+      "failed": "Impossibile leggere ciò che è stato condiviso in questa chat.",
+      "further": "Cerca più indietro",
+      "group_link": "Link a un gruppo",
+      "kinds": {
+        "files": "File",
+        "gifs": "GIF",
+        "links": "Link",
+        "media": "Media",
+        "sound": "Audio"
+      },
+      "kinds_label": "Tipi",
+      "looking": "Richiesta di messaggi più vecchi agli altri",
+      "more": "Altro",
+      "nothing_found": "Nessun risultato",
+      "nothing_older": "Non sono arrivati messaggi più vecchi",
+      "only_from": "Solo da",
+      "open_q_manager": "Apri Q-Manager",
+      "reached": "Arriva fino al {{day}}",
+      "reading": "Lettura dei messaggi",
+      "search": "Cerca file",
+      "show_in_chat": "Mostra nella chat",
+      "title": "File"
+    },
+    "more": "Altro per {{fileName}}"
   },
   "chat_group": {
     "admins_area_only": "Quest'area è disponibile per gli amministratori del gruppo.",

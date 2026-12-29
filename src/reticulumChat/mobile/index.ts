@@ -107,6 +107,9 @@ const INVOKE_METHODS = [
   // GO friend restore (lib/dm/dmFriendRestore).
   'getOwnDirectFriendEvents',
   'searchDirectMessages',
+  'listDirectFiles',
+  'listGroupFiles',
+  'lookFurtherBackForFiles',
   'getDirectHistoryFrom',
   'getDirectSummaries',
   'getDirectCallHistory',

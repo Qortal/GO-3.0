@@ -719,6 +719,74 @@ describe('the real group chat on a phone', () => {
     await backIsLeftToOthers();
   }, 60_000);
 
+  it('opens its files from the menu; Back closes them, and one leads to its message', async () => {
+    const shared = {
+      adminsOnly: false,
+      attachments: [],
+      authorAddress: 'QOtter',
+      channelId: 'general',
+      eventId: 'with-a-link',
+      expiresAt: null,
+      images: [],
+      text: '<p>https://example.org/tea</p>',
+      timestamp: Date.UTC(2026, 0, 15),
+    };
+    const listGroupFiles = vi.fn(async () => ({
+      entries: [shared],
+      hasMore: false,
+      oldest: { eventId: shared.eventId, timestamp: shared.timestamp },
+    }));
+    const getMessageWindowPageAroundEvent = vi.fn(async () => []);
+    Object.assign((window as any).reticulumChat, {
+      getMessageWindowPageAroundEvent,
+      listGroupFiles,
+    });
+    await renderPhoneChat();
+    const openFiles = async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'More group actions' })
+      );
+      fireEvent.click(
+        await waitFor(
+          () => screen.getByRole('button', { name: /^Files/ }),
+          patiently
+        )
+      );
+      await waitFor(
+        () => expect(screen.getByText('Links')).toBeTruthy(),
+        patiently
+      );
+    };
+    const isOpen = () => screen.queryByLabelText('Search files') !== null;
+
+    await openFiles();
+    expect(listGroupFiles).toHaveBeenCalledWith(7, expect.anything());
+    expect(pressAndroidBack()).toBe(true);
+    await waitFor(() => expect(isOpen()).toBe(false), patiently);
+
+    // The list draws only the rows it has room for, and jsdom has no room.
+    const room = vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, 0, 360, 600));
+    await openFiles();
+    fireEvent.click(
+      await waitFor(
+        () => screen.getByRole('button', { name: /^More for example/ }),
+        patiently
+      )
+    );
+    fireEvent.click(screen.getByText('Show in chat'));
+    room.mockRestore();
+    await waitFor(() => expect(isOpen()).toBe(false), patiently);
+    await waitFor(
+      () =>
+        expect(getMessageWindowPageAroundEvent.mock.calls[0]).toEqual(
+          expect.arrayContaining([7, 'with-a-link'])
+        ),
+      patiently
+    );
+  }, 60_000);
+
   it("says when it has opened the calendar at a reminder's event", async () => {
     const onReticulumCalendarTargetOpened = vi.fn();
     drawPhoneChat({

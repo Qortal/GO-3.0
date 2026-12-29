@@ -135,7 +135,35 @@
   },
   "chat_files": {
     "album_picture": "写真 {{number}}/{{total}}",
-    "album_video": "動画 {{number}}/{{total}}"
+    "album_video": "動画 {{number}}/{{total}}",
+    "download": "{{fileName}}（{{size}}）をダウンロード",
+    "list": {
+      "empty": "まだ何もありません",
+      "everyone": "全員",
+      "failed": "このチャットで共有されたものを読み込めませんでした。",
+      "further": "さらに過去を探す",
+      "group_link": "グループへのリンク",
+      "kinds": {
+        "files": "ファイル",
+        "gifs": "GIF",
+        "links": "リンク",
+        "media": "メディア",
+        "sound": "音声"
+      },
+      "kinds_label": "種類",
+      "looking": "他のメンバーに古いメッセージを問い合わせています",
+      "more": "その他",
+      "nothing_found": "見つかりませんでした",
+      "nothing_older": "古いメッセージは届きませんでした",
+      "only_from": "送信者を絞る",
+      "open_q_manager": "Q-Managerを開く",
+      "reached": "{{day}}まで表示中",
+      "reading": "メッセージを読み込んでいます",
+      "search": "ファイルを検索",
+      "show_in_chat": "チャットで表示",
+      "title": "ファイル"
+    },
+    "more": "{{fileName}}のその他の操作"
   },
   "chat_group": {
     "admins_area_only": "この領域はグループ管理者が利用できます。",

@@ -135,7 +135,35 @@
   },
   "chat_files": {
     "album_picture": "第 {{number}} 张图片，共 {{total}} 张",
-    "album_video": "第 {{number}} 个视频，共 {{total}} 个"
+    "album_video": "第 {{number}} 个视频，共 {{total}} 个",
+    "download": "下载{{fileName}}，{{size}}",
+    "list": {
+      "empty": "这里还没有内容",
+      "everyone": "所有人",
+      "failed": "无法读取此聊天中分享的内容。",
+      "further": "查找更早的",
+      "group_link": "群组链接",
+      "kinds": {
+        "files": "文件",
+        "gifs": "GIF",
+        "links": "链接",
+        "media": "媒体",
+        "sound": "声音"
+      },
+      "kinds_label": "种类",
+      "looking": "正在向其他人请求更早的消息",
+      "more": "更多",
+      "nothing_found": "未找到",
+      "nothing_older": "没有收到更早的消息",
+      "only_from": "仅来自",
+      "open_q_manager": "打开 Q-Manager",
+      "reached": "最早到{{day}}",
+      "reading": "正在读取消息",
+      "search": "搜索文件",
+      "show_in_chat": "在聊天中显示",
+      "title": "文件"
+    },
+    "more": "{{fileName}}的更多操作"
   },
   "chat_group": {
     "admins_area_only": "此区域供群组管理员使用。",

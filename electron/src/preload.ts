@@ -1935,6 +1935,29 @@ try {
           peerAddress,
           limit
         ) as Promise<unknown[]>,
+      listDirectFiles: async (
+        myAddress: string,
+        peerAddress: string,
+        options?: unknown
+      ) =>
+        ipcRenderer.invoke(
+          'reticulumChat:listDirectFiles',
+          myAddress,
+          peerAddress,
+          options
+        ) as Promise<unknown>,
+      listGroupFiles: async (groupId: number, options?: unknown) =>
+        ipcRenderer.invoke(
+          'reticulumChat:listGroupFiles',
+          groupId,
+          options
+        ) as Promise<unknown>,
+      lookFurtherBackForFiles: async (groupId: number, channelId?: string) =>
+        ipcRenderer.invoke(
+          'reticulumChat:lookFurtherBackForFiles',
+          groupId,
+          channelId
+        ) as Promise<boolean>,
       getDirectSummaries: async (myAddress: string, peerAddress?: string) =>
         ipcRenderer.invoke(
           'reticulumChat:getDirectSummaries',
@@ -3070,6 +3093,29 @@ try {
           peerAddress,
           limit
         ) as Promise<unknown[]>,
+      listDirectFiles: async (
+        myAddress: string,
+        peerAddress: string,
+        options?: unknown
+      ) =>
+        ipcRenderer.invoke(
+          'reticulumChat:listDirectFiles',
+          myAddress,
+          peerAddress,
+          options
+        ) as Promise<unknown>,
+      listGroupFiles: async (groupId: number, options?: unknown) =>
+        ipcRenderer.invoke(
+          'reticulumChat:listGroupFiles',
+          groupId,
+          options
+        ) as Promise<unknown>,
+      lookFurtherBackForFiles: async (groupId: number, channelId?: string) =>
+        ipcRenderer.invoke(
+          'reticulumChat:lookFurtherBackForFiles',
+          groupId,
+          channelId
+        ) as Promise<boolean>,
       getDirectSummaries: async (myAddress: string, peerAddress?: string) =>
         ipcRenderer.invoke(
           'reticulumChat:getDirectSummaries',

@@ -26,6 +26,11 @@ marked _shared_ also affect the desktop Hub. The format is based on
   small one of itself shows right away and opens sharp on a tap, where a big one
   was only a card to download. Until a picture is here, its place shows a soft
   preview when its message brings one.
+- **Everything shared in a chat on one page** _(shared)_ — "Files" in a group's
+  menu and at the top of a direct chat now lists the pictures and videos, files,
+  links, sounds and GIFs that were sent there, each kind with its number and the
+  newest first. Search it, show only one person's, open or fetch one with a tap,
+  or go to its message. Q-Manager is in the list's menu.
 
 ## [0.0.22] — 2026-12-28 (GO 3.0)
 

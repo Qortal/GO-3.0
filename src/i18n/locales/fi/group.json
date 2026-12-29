@@ -135,7 +135,35 @@
   },
   "chat_files": {
     "album_picture": "kuva {{number}}/{{total}}",
-    "album_video": "video {{number}}/{{total}}"
+    "album_video": "video {{number}}/{{total}}",
+    "download": "Lataa {{fileName}}, {{size}}",
+    "list": {
+      "empty": "Täällä ei ole vielä mitään",
+      "everyone": "Kaikki",
+      "failed": "Tässä keskustelussa jaettua ei voitu lukea.",
+      "further": "Etsi kauempaa",
+      "group_link": "Linkki ryhmään",
+      "kinds": {
+        "files": "Tiedostot",
+        "gifs": "GIFit",
+        "links": "Linkit",
+        "media": "Media",
+        "sound": "Ääni"
+      },
+      "kinds_label": "Lajit",
+      "looking": "Muilta pyydetään vanhempia viestejä",
+      "more": "Lisää",
+      "nothing_found": "Mitään ei löytynyt",
+      "nothing_older": "Vanhempia viestejä ei tullut",
+      "only_from": "Vain käyttäjältä",
+      "open_q_manager": "Avaa Q-Manager",
+      "reached": "Ulottuu taaksepäin: {{day}}",
+      "reading": "Luetaan viestejä",
+      "search": "Etsi tiedostoja",
+      "show_in_chat": "Näytä keskustelussa",
+      "title": "Tiedostot"
+    },
+    "more": "Lisää: {{fileName}}"
   },
   "chat_group": {
     "admins_area_only": "Tämä alue on ryhmän ylläpitäjien käytettävissä.",

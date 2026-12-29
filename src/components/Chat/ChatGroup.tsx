@@ -216,6 +216,8 @@ import { toChatImagePointer, type LibraryGif } from './gifs/libraryGifs';
 import { GifImage } from './gifs/GifImage';
 import { SAFE_AREA_BOTTOM, SAFE_AREA_TOP } from '../../utils/mobileSafeArea';
 import { MobilePanelHeader } from '../Mobile/MobilePanelHeader';
+import { ChatFilesDialog } from './files/list/ChatFilesDialog';
+import { type ListedItem } from './files/list/listedFileItems';
 import { useTranslation } from 'react-i18next';
 import {
   isDisabledTyping,
@@ -2440,6 +2442,7 @@ export const ChatGroup = ({
       unsubscribeFromEvent('openReticulumHiddenMembers', openHiddenMembers);
   }, [selectedGroup]);
   const [isOpenQManager, setIsOpenQManager] = useState(null);
+  const [isFilesListOpen, setIsFilesListOpen] = useState(false);
   const [reticulumAdminAnchorEl, setReticulumAdminAnchorEl] =
     useState<HTMLElement | null>(null);
   const [reticulumAdminAnchorPosition, setReticulumAdminAnchorPosition] =
@@ -2641,6 +2644,7 @@ export const ChatGroup = ({
     setReticulumAdminAnchorEl(null);
     setReticulumAdminAnchorPosition(null);
     setIsOpenQManager(false);
+    setIsFilesListOpen(false);
     setReticulumMobileMenuAnchor(null);
     executeEvent('closeReticulumMembersPanel');
   }, [selectedGroup]);
@@ -9571,22 +9575,30 @@ export const ChatGroup = ({
     [dismissReticulumOverlays, isOpenQManager]
   );
 
-  const toggleQManager = useCallback(
-    (event?: ReactMouseEvent<HTMLElement>) => {
-      if (isOpenQManager === true) {
-        setIsOpenQManager(false);
-        return;
-      }
-      openQManager(event);
-    },
-    [isOpenQManager, openQManager]
+  const openFilesList = useCallback(() => {
+    dismissReticulumOverlays();
+    setIsFilesListOpen(true);
+  }, [dismissReticulumOverlays]);
+  const closeFilesList = useCallback(() => setIsFilesListOpen(false), []);
+  // A file in the list leads to its message as a search result does.
+  const showListedMessage = useCallback(
+    ({ channelId, eventId }: ListedItem) =>
+      handleReticulumSearchResultClick({
+        event: { channelId, eventId },
+      } as ReticulumSearchResult),
+    [handleReticulumSearchResultClick]
   );
-
-  useEffect(() => {
-    executeEvent('reticulumQManagerOpenState', {
-      open: isOpenQManager === true,
-    });
-  }, [isOpenQManager]);
+  const canShowListedMessage = useCallback(
+    ({ channelId }: ListedItem) =>
+      reticulumVisibleChannelIds.has(
+        normalizeReticulumChannelName(channelId) || DEFAULT_RETICULUM_CHANNEL_ID
+      ),
+    [reticulumVisibleChannelIds]
+  );
+  const filesListPlace = useMemo(
+    () => ({ groupId: Number(selectedGroup), type: 'group' as const }),
+    [selectedGroup]
+  );
 
   useEffect(() => {
     executeEvent('reticulumAdminKeysOpenState', {
@@ -9775,12 +9787,12 @@ export const ChatGroup = ({
       dismissReticulumOverlays(except);
     };
     subscribeToEvent('openReticulumChatSearch', openSearch);
-    subscribeToEvent('openReticulumQManager', openQManager);
+    subscribeToEvent('openReticulumFiles', openFilesList);
     subscribeToEvent('toggleReticulumAdminKeys', toggleReticulumAdminFromEvent);
     subscribeToEvent('closeReticulumGroupOverlays', closeOverlays);
     return () => {
       unsubscribeFromEvent('openReticulumChatSearch', openSearch);
-      unsubscribeFromEvent('openReticulumQManager', openQManager);
+      unsubscribeFromEvent('openReticulumFiles', openFilesList);
       unsubscribeFromEvent(
         'toggleReticulumAdminKeys',
         toggleReticulumAdminFromEvent
@@ -9789,7 +9801,7 @@ export const ChatGroup = ({
     };
   }, [
     dismissReticulumOverlays,
-    openQManager,
+    openFilesList,
     reticulumChatEnabled,
     toggleReticulumAdminFromEvent,
     toggleReticulumSearch,
@@ -13315,10 +13327,10 @@ export const ChatGroup = ({
                   </>
                 )}
                 {renderReticulumHeaderAction({
-                  active: isOpenQManager === true,
-                  label: 'Q-Manager',
+                  active: isFilesListOpen,
+                  label: t('group:chat_files.list.title'),
                   icon: <FolderRoundedIcon sx={{ fontSize: 19 }} />,
-                  onClick: toggleQManager,
+                  onClick: openFilesList,
                   secondary: true,
                 })}
                 <Tooltip
@@ -13473,12 +13485,12 @@ export const ChatGroup = ({
                     },
                     {
                       key: 'files',
-                      active: isOpenQManager === true,
+                      active: isFilesListOpen,
                       icon: <FolderRoundedIcon />,
                       label: t('group:panel.files', {
                         postProcess: 'capitalizeFirstChar',
                       }),
-                      onClick: () => toggleQManager(),
+                      onClick: openFilesList,
                       show: true,
                     },
                     {
@@ -14445,6 +14457,20 @@ export const ChatGroup = ({
             }}
           />
         )}
+
+      {reticulumChatEnabled && isFilesListOpen && Number(selectedGroup) > 0 && (
+        <ChatFilesDialog
+          canShowInChat={canShowListedMessage}
+          key={selectedGroup}
+          knownNames={reticulumMemberNameByAddress}
+          myAddress={myAddress || ''}
+          onClose={closeFilesList}
+          onOpenQManager={openQManager}
+          onShowInChat={showListedMessage}
+          place={filesListPlace}
+          readerKey={isReticulumChannelAdmin || isGroupOwner ? 'admin' : ''}
+        />
+      )}
 
       {reticulumChatEnabled && reticulumSearchOpen && (
         <Box
@@ -16980,9 +17006,7 @@ export const ChatGroup = ({
                 {isMobile ? (
                   <MobilePanelHeader
                     icon={<FolderRoundedIcon />}
-                    title={t('group:panel.files', {
-                      postProcess: 'capitalizeFirstChar',
-                    })}
+                    title="Q-Manager"
                     onClose={() => setIsOpenQManager(false)}
                   />
                 ) : (

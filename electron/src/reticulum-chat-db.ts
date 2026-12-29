@@ -5645,6 +5645,102 @@ export class ReticulumChatDatabase {
     return rows.map(rowToDirectEvent);
   }
 
+  /**
+   * Messages of a direct chat that still stand, newest first, each with its
+   * latest edit: `limit` older ones than `before`, or those in `eventIds`.
+   */
+  getDirectMessagesBefore(
+    conversationId: string,
+    options: {
+      before?: { timestamp: number; eventId: string } | null;
+      eventIds?: readonly string[];
+      excludedSenderAddresses?: readonly string[];
+      limit: number;
+    }
+  ): {
+    messages: { event: ReticulumDmEvent; edit: ReticulumDmEvent | null }[];
+    oldest: { timestamp: number; eventId: string } | null;
+    hasMore: boolean;
+  } {
+    const none = { messages: [], oldest: null, hasMore: false };
+    const normalized = normalizeReticulumDmConversationId(conversationId);
+    if (!normalized) return none;
+    const now = Date.now();
+    this.pruneExpiredDirectMessagesThrottled(now);
+    const limit = Math.max(1, Math.min(500, Math.floor(options.limit)));
+    const excluded = normalizeExcludedAuthors(
+      options.excludedSenderAddresses ?? []
+    );
+    const only = options.eventIds?.slice(0, limit);
+    if (only && only.length === 0) return none;
+    const clauses = [
+      'conversation_id = ?',
+      "event_type = 'message'",
+      '(expires_at IS NULL OR expires_at > ?)',
+    ];
+    const params: Array<string | number> = [normalized, now];
+    if (options.before) {
+      const { timestamp, eventId } = options.before;
+      clauses.push('(timestamp < ? OR (timestamp = ? AND event_id < ?))');
+      params.push(timestamp, timestamp, eventId);
+    }
+    if (only) {
+      clauses.push(`event_id IN (${only.map(() => '?').join(', ')})`);
+      params.push(...only);
+    }
+    if (excluded.length > 0) {
+      clauses.push(
+        `sender_address NOT IN (${excluded.map(() => '?').join(', ')})`
+      );
+      params.push(...excluded);
+    }
+    const rows = this.db
+      .prepare(
+        `
+        SELECT * FROM rchat_dm_events AS direct_messages
+        WHERE ${clauses.join(' AND ')}
+        ORDER BY timestamp DESC, event_id DESC
+        LIMIT ?
+      `
+      )
+      .all(...params, limit) as DirectEventRow[];
+    const last = rows[rows.length - 1];
+    if (!last) return none;
+    const changes = this.db
+      .prepare(
+        `
+        SELECT * FROM rchat_dm_events AS direct_changes
+        WHERE conversation_id = ?
+          AND timestamp >= ?
+          AND event_type IN ('edit', 'delete')
+        ORDER BY timestamp ASC, event_id ASC
+      `
+      )
+      .all(normalized, last.timestamp) as DirectEventRow[];
+    const senders = new Map(rows.map((row) => [row.event_id, row]));
+    const deleted = new Set<string>();
+    const edits = new Map<string, DirectEventRow>();
+    for (const change of changes) {
+      const target = senders.get(change.target_event_id ?? '');
+      if (!target || target.sender_address !== change.sender_address) continue;
+      if (change.event_type === 'delete') deleted.add(target.event_id);
+      else edits.set(target.event_id, change);
+    }
+    return {
+      messages: rows
+        .filter((row) => !deleted.has(row.event_id))
+        .map((row) => {
+          const edit = edits.get(row.event_id);
+          return {
+            event: rowToDirectEvent(row),
+            edit: edit ? rowToDirectEvent(edit) : null,
+          };
+        }),
+      oldest: { timestamp: last.timestamp, eventId: last.event_id },
+      hasMore: !only && rows.length >= limit,
+    };
+  }
+
   getDirectEventsAfter(
     conversationId: string,
     afterTimestamp: number,

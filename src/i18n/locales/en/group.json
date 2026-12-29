@@ -135,7 +135,35 @@
   },
   "chat_files": {
     "album_picture": "photo {{number}} of {{total}}",
-    "album_video": "video {{number}} of {{total}}"
+    "album_video": "video {{number}} of {{total}}",
+    "download": "Download {{fileName}}, {{size}}",
+    "list": {
+      "empty": "Nothing here yet",
+      "everyone": "Everyone",
+      "failed": "Couldn't read what was shared in this chat.",
+      "further": "Look further back",
+      "group_link": "Link to a group",
+      "kinds": {
+        "files": "Files",
+        "gifs": "GIFs",
+        "links": "Links",
+        "media": "Media",
+        "sound": "Sound"
+      },
+      "kinds_label": "Kinds",
+      "looking": "Asking the others for older messages",
+      "more": "More",
+      "nothing_found": "Nothing found",
+      "nothing_older": "No older messages came",
+      "only_from": "Only from",
+      "open_q_manager": "Open Q-Manager",
+      "reached": "Goes back to {{day}}",
+      "reading": "Reading the messages",
+      "search": "Search files",
+      "show_in_chat": "Show in chat",
+      "title": "Files"
+    },
+    "more": "More for {{fileName}}"
   },
   "chat_group": {
     "admins_area_only": "This area is available to group admins.",

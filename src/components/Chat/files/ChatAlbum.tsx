@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useMemo, useRef, useState } from 'react';
 import { alpha, Box, ButtonBase, CircularProgress } from '@mui/material';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import ImageRoundedIcon from '@mui/icons-material/ImageRounded';
@@ -17,11 +17,10 @@ import { RETICULUM_INLINE_IMAGE_THRESHOLD_BYTES } from '../reticulumImageRequest
 import { albumFileOf, type AlbumFile } from './albumFile';
 import { albumRows } from './albums';
 import { useChatFile } from './useChatFile';
+import { useOpenOnceHere } from './useOpenOnceHere';
 
 const ALBUM_WIDTH_PX = 440;
 const HIGHEST_SINGLE_PX = 420;
-/** One that took longer than this to come waits for another tap. */
-const OPENS_BY_ITSELF_MS = 10_000;
 
 /** The width of a picture for its height; a very long one is cut a little. */
 const ratioOf = ({ height, width }: AlbumFile): number =>
@@ -57,19 +56,20 @@ export const SoftPreview = ({ url }: { url: string }) => (
   />
 );
 
-/** One picture or video of an album. A tap opens it large, or fetches it. */
-const AlbumTile = ({
+/** One picture or video, filling its place. A tap opens it, or fetches it. */
+export const PictureTile = <File extends AlbumFile>({
   file,
-  number,
+  isAlone = false,
+  name,
   onOpen,
-  total,
 }: {
-  file: AlbumFile;
-  number: number;
-  onOpen: (file: AlbumFile) => Promise<boolean>;
-  total: number;
+  file: File;
+  isAlone?: boolean;
+  name: string;
+  /** Shows it large; tells whether it is on this device. */
+  onOpen: (file: File) => Promise<boolean>;
 }) => {
-  const { t } = useTranslation(['group', 'reticulum']);
+  const { t } = useTranslation(['group']);
   const isPicture = file.kind === 'image';
   const small = useChatFile(
     file.small && {
@@ -81,35 +81,27 @@ const AlbumTile = ({
   );
   // The small one is enough in an album; alone, a picture is shown sharp.
   const needsWhole =
-    isPicture && (total === 1 || !file.small || small.status === 'failed');
+    isPicture && (isAlone || !file.small || small.status === 'failed');
   const isBig = file.sizeBytes >= RETICULUM_INLINE_IMAGE_THRESHOLD_BYTES;
   const whole = useChatFile(file, {
     loadsByItself: needsWhole && !isBig,
     wantsUrl: needsWhole,
   });
-  const [tappedAt, setTappedAt] = useState(0);
   const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
+  const isHere = whole.status === 'ready';
+  const { isWaiting, wait } = useOpenOnceHere(isHere, () => onOpen(file));
 
   const open = async () => {
     if (await onOpen(file)) return;
-    setTappedAt(Date.now());
+    wait();
     whole.load();
   };
-
-  const isHere = whole.status === 'ready';
-  const openRef = useRef(onOpen);
-  openRef.current = onOpen;
-  useEffect(() => {
-    if (!isHere || !tappedAt) return;
-    setTappedAt(0);
-    if (Date.now() - tappedAt < OPENS_BY_ITSELF_MS) void openRef.current(file);
-  }, [file, isHere, tappedAt]);
 
   const picture = [whole.url, small.url].find(
     (url) => url && url !== brokenUrl
   );
   // Behind a small one the whole picture comes, or doesn't, unnoticed.
-  const isQuiet = isPicture && Boolean(small.url) && !tappedAt;
+  const isQuiet = isPicture && Boolean(small.url) && !isWaiting;
   const isLoading = whole.status === 'loading' && !isQuiet;
   const isAway = whole.status === 'failed' && !isQuiet;
   const waitsForTap = whole.status === 'idle' && !isQuiet;
@@ -128,14 +120,6 @@ const AlbumTile = ({
   ]
     .filter(Boolean)
     .join(' · ');
-  const name = t(
-    total === 1
-      ? 'reticulum:image_viewer.chat_image'
-      : isPicture
-        ? 'group:chat_files.album_picture'
-        : 'group:chat_files.album_video',
-    { number, postProcess: 'capitalizeFirstChar', total }
-  );
   const KindIcon = isPicture ? ImageRoundedIcon : VideocamRoundedIcon;
 
   return (
@@ -274,6 +258,7 @@ export const ChatAlbum = ({
   messages: any[];
   myAddress: string;
 }) => {
+  const { t } = useTranslation(['group', 'reticulum']);
   const albumRef = useRef<HTMLDivElement | null>(null);
   const chatMediaGallery = useContext(ChatMediaGalleryContext);
   const [opened, setOpened] = useState<Opened | null>(null);
@@ -314,6 +299,16 @@ export const ChatAlbum = ({
     });
     return true;
   };
+
+  const nameOf = (file: AlbumFile, number: number): string =>
+    t(
+      files.length === 1
+        ? 'reticulum:image_viewer.chat_image'
+        : file.kind === 'image'
+          ? 'group:chat_files.album_picture'
+          : 'group:chat_files.album_video',
+      { number, postProcess: 'capitalizeFirstChar', total: files.length }
+    );
 
   const ratios = files.map(ratioOf);
   const isSingle = files.length === 1;
@@ -365,11 +360,11 @@ export const ChatAlbum = ({
                     minWidth: 0,
                   }}
                 >
-                  <AlbumTile
+                  <PictureTile
                     file={file}
-                    number={from + index + 1}
+                    isAlone={isSingle}
+                    name={nameOf(file, from + index + 1)}
                     onOpen={open}
-                    total={files.length}
                   />
                 </Box>
               ))}
