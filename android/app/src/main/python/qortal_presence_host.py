@@ -945,34 +945,43 @@ def _apply_overlay_profile(pb, profile):
 def _close_surplus_neighbors(pb):
     """Close the least useful neighbour links above the caps, in each direction.
 
-    Links of pinned peers (open chats, calls, own devices) stay and don't count.
+    Links of own devices and of the people in a call stay and don't count.
     """
     links = getattr(pb, "_overlay_links_by_id", None)
     if not links:
         return
     with pb._state_lock:
-        pinned = pb._prune_pinned_overlay_peers()
+        # A call holds on to its neighbour link only for its first minutes.
+        pinned = set(pb._prune_pinned_overlay_peers()) | {
+            str(state.get("peerPresenceHash") or "").strip().lower()
+            for state in list(getattr(pb, "_audio_links_by_id", {}).values())
+        }
         surplus = []
         for incoming, neighbors, most in (
             (False, pb._active_overlay_neighbors, pb._OVERLAY_MAX_OUTBOUND_NEIGHBORS),
             (True, pb._inbound_overlay_neighbors, pb._OVERLAY_MAX_INBOUND_NEIGHBORS),
         ):
-            ordinary = {
-                str(state.get("peerPresenceHash") or "").strip().lower(): link_id
-                for link_id, state in sorted(
-                    links.items(), key=pb._overlay_link_pressure_sort_key
-                )
-                if (state.get("incoming") is True) is incoming
-            }
-            for peer in [p for p in ordinary if p in pinned]:
-                del ordinary[peer]
-            leaving = list(ordinary.items())[: max(0, len(ordinary) - most)]
-            surplus.extend(link_id for _peer, link_id in leaving)
+            ordinary = {}  # peer: its links; the most useful peer comes first
+            for link_id, state in sorted(
+                list(links.items()),
+                key=pb._overlay_link_pressure_sort_key,
+                reverse=True,
+            ):
+                peer = str(state.get("peerPresenceHash") or "").strip().lower()
+                # One that hasn't said yet who it is meets the caps when it does.
+                if (state.get("incoming") is True) is incoming and peer:
+                    if peer not in pinned:
+                        ordinary.setdefault(peer, []).append(link_id)
+            leaving = list(ordinary.items())[most:]
+            for _peer, all_of_it in reversed(leaving):
+                surplus.extend(reversed(all_of_it))
             # Whoever has no link now would get one again: the list is kept to
             # those that stay.
-            staying = pinned | (set(ordinary) - {peer for peer, _link in leaving})
-            for peer in [p for p in neighbors if p not in staying]:
-                neighbors.pop(peer, None)
+            staying = pinned | (set(ordinary) - {peer for peer, _links in leaving})
+            # A copy: others add to it without holding the lock.
+            for peer in neighbors.copy():
+                if peer not in staying:
+                    neighbors.pop(peer, None)
     for link_id in surplus:
         pb._overlay_enqueue_close(link_id, "link_pressure")
     if surplus:

@@ -3961,7 +3961,7 @@ const RETICULUM_CHAT_HISTORY_SERVE_MAX_ACTIVE_UNDER_SHED = 2;
 // miss the bridge's window while holding one of its 8 history slots.
 const RETICULUM_CHAT_HISTORY_SERVE_SHED_WAIT_MS = 4_000;
 // On a metered network (setMeteredNetwork) a phone hands out this much of
-// other people's older messages, any minute, and then says that it is busy.
+// other people's older messages a minute, and says that it is busy above that.
 const RETICULUM_CHAT_METERED_SERVE_WINDOW_MS = 60_000;
 const RETICULUM_CHAT_METERED_SERVE_MAX_BYTES = 100_000;
 // One summary line per this long for shed serves and stale-member serves.
@@ -10628,7 +10628,8 @@ export class ReticulumChatManager extends EventEmitter {
   private liveServesInFlight = 0;
   /** shedHistoryServesUnderLoad: last provider_serve_shed line, and sheds since. */
   private meteredNetwork = false;
-  private meteredServes: Array<{ at: number; bytes: number }> = [];
+  private meteredServeBytesLeft = 0;
+  private meteredServeFilledAt = 0;
   private providerServeShedLoggedAt = 0;
   private providerServeShedSinceLog = 0;
   /**
@@ -43079,7 +43080,8 @@ export class ReticulumChatManager extends EventEmitter {
     const next = metered === true;
     if (this.isClosed || this.meteredNetwork === next) return;
     this.meteredNetwork = next;
-    this.meteredServes = [];
+    this.meteredServeBytesLeft = RETICULUM_CHAT_METERED_SERVE_MAX_BYTES;
+    this.meteredServeFilledAt = this.now();
     loggerLog(`[ReticulumChat] metered_network enabled=${next}`);
   }
 
@@ -61092,7 +61094,7 @@ export class ReticulumChatManager extends EventEmitter {
    *   worker is backed up and the answer would likely miss the window;
    * - 'load': a live serve is running and the history serve queue already
    *   builds its maximum (2);
-   * - 'metered': on mobile data, this minute's share is used up.
+   * - 'metered': on mobile data, what others may get for now is used up.
    * Live events and DM pages are never shed, nor this account's own data
    * (isOwnHistoryServeRequest), nor auths without the GO bridge's stamps
    * (desktop bridges). Counted as providerServeShed and
@@ -61138,9 +61140,9 @@ export class ReticulumChatManager extends EventEmitter {
   }
 
   /**
-   * How many bytes of a history-class answer still fit into this minute.
-   * No limit without a metered network, nor for this account's own data or
-   * its other devices.
+   * How many bytes of history-class answers may still go out for now. It fills
+   * up evenly, to one minute's share at most. No limit without a metered
+   * network, nor for this account's own data or its other devices.
    */
   private meteredServeRoom(
     type: 'history_page' | 'author_range' | 'author_manifest',
@@ -61153,19 +61155,24 @@ export class ReticulumChatManager extends EventEmitter {
         : this.isOwnHistoryServeRequest(type, auth)
     )
       return Infinity;
-    const since = this.now() - RETICULUM_CHAT_METERED_SERVE_WINDOW_MS;
-    this.meteredServes = this.meteredServes.filter((serve) => serve.at > since);
-    return this.meteredServes.reduce(
-      (room, serve) => room - serve.bytes,
-      RETICULUM_CHAT_METERED_SERVE_MAX_BYTES
+    const now = this.now();
+    // A clock that was set back fills nothing up.
+    const passedMs = Math.max(0, now - this.meteredServeFilledAt);
+    this.meteredServeFilledAt = now;
+    this.meteredServeBytesLeft = Math.min(
+      RETICULUM_CHAT_METERED_SERVE_MAX_BYTES,
+      this.meteredServeBytesLeft +
+        (passedMs / RETICULUM_CHAT_METERED_SERVE_WINDOW_MS) *
+          RETICULUM_CHAT_METERED_SERVE_MAX_BYTES
     );
+    return this.meteredServeBytesLeft;
   }
 
   /**
-   * Called with the built answer, right before it is handed over: false when
-   * it doesn't fit into this minute any more. The rest of the minute is given
-   * up with it, so the next ones are refused before they are built. An answer
-   * larger than a whole minute's share goes out as the only one.
+   * Called with the built answer, right before it is handed over. As long as
+   * anything is left it goes out, however large it is, and the next ones wait
+   * for that much longer: so a large page gets its turn beside small ones, and
+   * none is built for nothing. False when others were quicker.
    */
   private takeMeteredServe(
     type: 'history_page' | 'author_range' | 'author_manifest',
@@ -61174,13 +61181,12 @@ export class ReticulumChatManager extends EventEmitter {
   ): boolean {
     const room = this.meteredServeRoom(type, auth);
     if (room === Infinity) return true;
-    if (bytes > room && room < RETICULUM_CHAT_METERED_SERVE_MAX_BYTES) {
-      this.meteredServes.push({ at: this.now(), bytes: Math.max(0, room) });
+    if (room <= 0) {
       this.countDelivery('providerServeShed');
       this.countDelivery(`providerServeShed_${type}_metered`);
       return false;
     }
-    this.meteredServes.push({ at: this.now(), bytes });
+    this.meteredServeBytesLeft -= bytes;
     return true;
   }
 
