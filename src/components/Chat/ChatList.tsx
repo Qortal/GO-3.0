@@ -385,6 +385,9 @@ export const ChatList = ({
   const reticulumHeldAtEndRef = useRef(false);
   const knownMessageKeysRef = useRef<Set<string>>(new Set());
   const newBelowKeysRef = useRef<Set<string>>(new Set());
+  /** The chat whose list has been put where it opens. */
+  const landedChatIdentityRef = useRef('');
+  landedChatIdentityRef.current = positionedReticulumChatIdentity;
   const [newBelowCount, setNewBelowCount] = useState(0);
   const reticulumReactionLayoutRef = useRef<{
     chatIdentity: string;
@@ -785,13 +788,14 @@ export const ChatList = ({
     (
       index: number,
       align: 'start' | 'end' = 'end',
-      retryDelays: number[] = [50, 150, 350, 700]
+      retryDelays: number[] = [50, 150, 350, 700],
+      rows: any[] = messagesRef.current
     ) => {
       if (index < 0) return;
 
       clearScrollRetries();
       const sequence = scrollRetrySequenceRef.current;
-      const key = getMessageKey(messagesRef.current[index], index);
+      const key = getMessageKey(rows[index], index);
       const scroll = () => {
         if (scrollRetrySequenceRef.current !== sequence) return;
         if (reticulumChatEnabled) {
@@ -922,6 +926,12 @@ export const ChatList = ({
   );
 
   useEffect(() => {
+    // A parked chat shows again: with new messages still unseen further down,
+    // the reader finds the place they left.
+    const isShownAgain =
+      landedChatIdentityRef.current === chatIdentity &&
+      newBelowKeysRef.current.size > 0;
+    if (isShownAgain) return;
     hasLoadedInitialRef.current = false;
     lastSeenUnreadMessageTimestamp.current = null;
     lastAutoFillMessageCountRef.current = -1;
@@ -1090,6 +1100,8 @@ export const ChatList = ({
           reticulumAskedForEndRef.current
         ) {
           reticulumFollowBottomRef.current = true;
+        } else {
+          reticulumHeldAtEndRef.current = true;
         }
       } else if (hasNewerMessages) {
         reticulumFollowBottomRef.current = false;
@@ -1730,7 +1742,12 @@ export const ChatList = ({
               scrollTargetRequestKey
             );
           } else if (typeof unreadIndex === 'number') {
-            scrollToIndexAfterMeasurements(unreadIndex, 'start', []);
+            scrollToIndexAfterMeasurements(
+              unreadIndex,
+              'start',
+              [],
+              totalMessages
+            );
           }
           clearInitialReticulumReveal();
           if (shouldLandAtBottom) {
@@ -2733,30 +2750,41 @@ export const ChatList = ({
             </Box>
           </Box>
 
-          {reticulumCatchingUp && (
+          {/* Always there: a screen reader says what comes into it. */}
+          {reticulumChatEnabled && (
             <Box
               role="status"
               sx={{
-                backgroundColor: alpha(theme.palette.background.paper, 0.92),
-                border: `1px solid ${theme.palette.divider}`,
-                borderRadius: '999px',
-                color: theme.palette.text.secondary,
-                fontSize: '0.75rem',
                 left: '50%',
-                lineHeight: 1.4,
                 maxWidth: 'calc(100% - 32px)',
                 pointerEvents: 'none',
                 position: 'absolute',
-                px: 1.5,
-                py: 0.5,
-                textAlign: 'center',
                 top: 8,
                 transform: 'translateX(-50%)',
                 width: 'max-content',
                 zIndex: 10,
               }}
             >
-              {t('group:message.generic.getting_missed_messages')}
+              {reticulumCatchingUp && (
+                <Box
+                  sx={{
+                    backgroundColor: alpha(
+                      theme.palette.background.paper,
+                      0.92
+                    ),
+                    border: `1px solid ${theme.palette.divider}`,
+                    borderRadius: '999px',
+                    color: theme.palette.text.secondary,
+                    fontSize: '0.75rem',
+                    lineHeight: 1.4,
+                    px: 1.5,
+                    py: 0.5,
+                    textAlign: 'center',
+                  }}
+                >
+                  {t('group:message.generic.getting_missed_messages')}
+                </Box>
+              )}
             </Box>
           )}
 

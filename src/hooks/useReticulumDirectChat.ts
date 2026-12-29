@@ -1067,7 +1067,9 @@ export function useReticulumDirectChat(
       // One that is here already comes again when it was delivered or opened.
       const isCatchingUp = noteArrival(
         event.timestamp,
+        event.senderAddress,
         () =>
+          !(event.timestamp < eventsRef.current[0]?.timestamp) &&
           ![...eventsRef.current, ...pendingRef.current].some(
             (known) => known.eventId === event.eventId
           )

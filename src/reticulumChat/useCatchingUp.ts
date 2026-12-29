@@ -12,6 +12,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * whose clock is a little behind.
  */
 const MISSED_AFTER_MS = 2 * 60_000;
+/**
+ * As late as the last one by the same person, give or take this: their clock
+ * is behind, or the one here is ahead.
+ */
+const SAME_LAG_MS = 2_000;
 /** With nothing missed coming in for so long, the chat has caught up. */
 const CAUGHT_UP_AFTER_MS = 5_000;
 /** A busy phone runs a timer so late, and what came in is still waiting. */
@@ -24,6 +29,7 @@ export const useCatchingUp = () => {
   const [catchingUp, setCatchingUp] = useState(false);
   const catchingUpRef = useRef(false);
   const lastMissedAtRef = useRef(0);
+  const lagByAuthorRef = useRef(new Map<string, number>());
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const stopCatchingUp = useCallback(() => {
@@ -49,12 +55,19 @@ export const useCatchingUp = () => {
   /**
    * Called for each message that comes in, with the time it carries. One old
    * message alone is only late; from the second within a few seconds on, the
-   * chat is catching up. Returns whether it is.
+   * chat is catching up. Returns whether it is. `isMissed` is asked about an
+   * old one: false when it is here already, or belongs before all that is.
    */
   const noteArrival = useCallback(
-    (timestamp: number, isNew: () => boolean) => {
+    (timestamp: number, author: string, isMissed: () => boolean) => {
       const now = Date.now();
-      if (now - timestamp > MISSED_AFTER_MS && isNew()) {
+      const lag = now - timestamp;
+      if (lag > MISSED_AFTER_MS && isMissed()) {
+        const lastLag = lagByAuthorRef.current.get(author);
+        lagByAuthorRef.current.set(author, lag);
+        if (lastLag !== undefined && Math.abs(lag - lastLag) < SAME_LAG_MS) {
+          return catchingUpRef.current;
+        }
         const isSecond = now - lastMissedAtRef.current < CAUGHT_UP_AFTER_MS;
         lastMissedAtRef.current = now;
         if (catchingUpRef.current || isSecond) {

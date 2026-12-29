@@ -507,12 +507,17 @@ export const ReticulumDiscussionDialog = ({
   }, []);
 
   const shownCountRef = useRef(0);
+  const shownLastRef = useRef('');
   useEffect(() => {
+    const last = messages[messages.length - 1];
     const justLoaded = shownCountRef.current === 0;
     const grew = messages.length > shownCountRef.current;
+    const isLastNew = last?.signature !== shownLastRef.current;
     shownCountRef.current = open ? messages.length : 0;
-    if (!open || !grew) return;
-    const isOwn = messages[messages.length - 1]?.sender === myAddress;
+    shownLastRef.current = last?.signature;
+    // One that came in further up changes nothing at the end.
+    if (!open || !grew || !(justLoaded || isLastNew)) return;
+    const isOwn = last?.sender === myAddress;
     // Who reads further up keeps the place when somebody writes.
     if (!justLoaded && !isOwn && !isNearEndRef.current) return;
     window.requestAnimationFrame(() => {

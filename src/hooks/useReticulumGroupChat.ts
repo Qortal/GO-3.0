@@ -593,11 +593,17 @@ export function useReticulumGroupChat(
   const { catchingUp, noteArrival, stopCatchingUp } = useCatchingUp();
   const enqueueIncomingEvent = useCallback(
     (event: ReticulumChatHookEvent) => {
-      const isCatchingUp = noteArrival(Number(event.timestamp), () => {
+      const timestamp = Number(event.timestamp);
+      const author = String(event.authorAddress);
+      const isCatchingUp = noteArrival(timestamp, author, () => {
         const eventType = String(event.eventType);
+        const oldest = eventsRef.current[0] as
+          | ReticulumChatHookEvent
+          | undefined;
         if (
           eventType.startsWith('channel_') ||
-          eventType.startsWith('category_')
+          eventType.startsWith('category_') ||
+          timestamp < Number(oldest?.timestamp)
         ) {
           return false;
         }

@@ -79,6 +79,8 @@ export class ReadingPlace extends Component<ReadingPlaceProps> {
   private shownAt = NaN;
   /** What was held on to when the list was last on screen. */
   private held: HeldRow[] = [];
+  /** Where the text begins in the first rows in view, as last drawn. */
+  private textTops = new Map<RowKey, number | null>();
   private changedOffScreen = false;
   private rowsWhenParked: readonly VirtualItem[] | null = null;
 
@@ -114,6 +116,15 @@ export class ReadingPlace extends Component<ReadingPlaceProps> {
     }
     this.changedOffScreen = false;
     if (held && !this.props.isMovingItself?.()) this.holdOn(view, held);
+    // A preview over the text loads without the list being told: by then the
+    // text has already moved.
+    const { rows } = this.props;
+    const first = firstRowFrom(rows, this.topOf(view) - ROW_PADDING);
+    this.textTops = new Map(
+      rows
+        .slice(first, first + 2)
+        .map((row) => [row.key, textTopInRow(view, row.index)])
+    );
   }
 
   /**
@@ -157,7 +168,11 @@ export class ReadingPlace extends Component<ReadingPlaceProps> {
         edge,
         key: row.key,
         text:
-          withText && edge === 'start' ? textTopInRow(view, row.index) : null,
+          edge === 'end'
+            ? null
+            : withText
+              ? textTopInRow(view, row.index)
+              : (this.textTops.get(row.key) ?? null),
       });
     };
     for (

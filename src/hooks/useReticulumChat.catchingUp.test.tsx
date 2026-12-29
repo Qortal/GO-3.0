@@ -156,9 +156,32 @@ describe.each(chats)('missed messages in %s', (_name, useChat, emit, quick) => {
     expect(hook.result.current.events).toHaveLength(1);
     expect(hook.result.current.catchingUp).toBe(false);
     await wait(6_000);
-    arrive(event(HOUR));
+    arrive(event(HOUR / 2));
     await wait(quick);
     expect(hook.result.current.events).toHaveLength(2);
+    expect(hook.result.current.catchingUp).toBe(false);
+  });
+
+  it('does not take a clock that is behind for a gap', async () => {
+    const { hook } = await open();
+    // Written now, by somebody whose clock is ten minutes behind.
+    for (let index = 0; index < 4; index += 1) {
+      arrive(event(10 * 60_000 + index * 200));
+      await wait(1_000);
+    }
+    expect(hook.result.current.events).toHaveLength(4);
+    expect(hook.result.current.catchingUp).toBe(false);
+  });
+
+  it('does not take what is older than all it shows for missed', async () => {
+    const { hook } = await open();
+    arrive(event(HOUR));
+    await wait(6_000);
+    arrive(event(3 * HOUR));
+    arrive(event(2 * HOUR));
+    arrive(event(4 * HOUR));
+    await wait(quick);
+    expect(hook.result.current.events).toHaveLength(4);
     expect(hook.result.current.catchingUp).toBe(false);
   });
 
@@ -171,7 +194,7 @@ describe.each(chats)('missed messages in %s', (_name, useChat, emit, quick) => {
     sizes.length = 0;
     // One every tenth of a second, for five seconds.
     for (let index = 0; index < 50; index += 1) {
-      arrive(event(HOUR - index * 1_000));
+      arrive(event(HOUR - index * 60_000));
       await wait(100);
     }
     await wait(1_000);
@@ -198,7 +221,7 @@ describe.each(chats)('missed messages in %s', (_name, useChat, emit, quick) => {
     vi.setSystemTime(Date.now() + 8_000);
     await wait(5_000);
     expect(hook.result.current.catchingUp).toBe(true);
-    arrive(event(HOUR));
+    arrive(event(HOUR / 2));
     await wait(1_500);
     expect(hook.result.current.catchingUp).toBe(true);
     await wait(4_000);

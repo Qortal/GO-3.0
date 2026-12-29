@@ -159,8 +159,17 @@ describe('ReticulumDiscussionDialog: the place of who reads it', () => {
     expect(placeOf(50)).toBe(place);
 
     // A reply of their own is where they want to be.
-    rerender(dialog([...more, message(210, 'Qme')]));
+    const own = [...more, message(210, 'Qme')];
+    rerender(dialog(own));
     await frame();
     expect(scrollTop).toBe(endOf());
+
+    // But not once more with each that comes in above it.
+    scrollTop = 330;
+    fireEvent.scroll(thread());
+    const placeNow = placeOf(50);
+    rerender(dialog([own[0], message(5), ...own.slice(1)]));
+    await frame();
+    expect(placeOf(50)).toBe(placeNow);
   });
 });

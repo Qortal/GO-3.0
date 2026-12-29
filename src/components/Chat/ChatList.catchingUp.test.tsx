@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { Activity } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../i18n/i18n';
 import { executeEvent } from '../../utils/events';
@@ -114,17 +115,23 @@ const placeOf = (at: number) =>
   virtualizer.measurementsCache.find(({ key }) => key === `m${at}`).start -
   scrollTop;
 const button = (name: RegExp) => screen.queryByRole('button', { name });
-const line = () => screen.queryByRole('status');
+/** Always there, so that a screen reader says what comes into it. */
+const line = () => screen.getByRole('status');
 
 describe('ChatList: catching up', () => {
   const open = async () => {
     let props: any = { ...baseProps, initialMessages: there };
-    const { rerender } = render(<ChatList {...props} />);
+    const chat = ({ mode = 'visible', ...rest }: any) => (
+      <Activity mode={mode}>
+        <ChatList {...rest} />
+      </Activity>
+    );
+    const { rerender } = render(chat(props));
     await flushFrames();
     expect(scrollTop).toBe(endOf());
     const show = async (more: any) => {
       props = { ...props, ...more };
-      rerender(<ChatList {...props} />);
+      rerender(chat(props));
       await flushFrames();
     };
     const add = (...added: any[]) =>
@@ -178,7 +185,7 @@ describe('ChatList: catching up', () => {
     await add(message(191), message(192));
     expect(scrollTop).toBe(endOf());
     expect(button(/new message/i)).toBeNull();
-    expect(line()).toBeNull();
+    expect(line()).toBeEmptyDOMElement();
   });
 
   it('stays where the missed ones begin, and counts those below', async () => {
@@ -216,6 +223,12 @@ describe('ChatList: catching up', () => {
     await add(message(201));
     expect(scrollTop).toBe(at);
     expect(button(/^1 new message$/)).toBeInTheDocument();
+
+    // Through: at the end again, and going along from there.
+    await show({ reticulumCatchingUp: false });
+    expect(scrollTop).toBe(endOf());
+    await add(message(202));
+    expect(scrollTop).toBe(endOf());
   });
 
   it('goes along after a tap on the button, until the reader scrolls', async () => {
@@ -259,7 +272,7 @@ describe('ChatList: catching up', () => {
     await show({ reticulumCatchingUp: false });
     fireEvent.scroll(viewport());
     expect(scrollTop).toBe(endOf());
-    expect(line()).toBeNull();
+    expect(line()).toBeEmptyDOMElement();
     expect(button(/new message/i)).toBeNull();
     await add(message(194));
     expect(scrollTop).toBe(endOf());
@@ -277,6 +290,18 @@ describe('ChatList: catching up', () => {
     scrollBy(20 * ROW);
     await add(message(202));
     expect(scrollTop).toBe(endOf());
+  });
+
+  it('keeps the place and the count of a chat that was parked', async () => {
+    const { add, show } = await open();
+    await show({ reticulumCatchingUp: true });
+    await add(...Array.from({ length: 9 }, (_, i) => message(191 + i)));
+    const place = placeOf(180);
+    await show({ mode: 'hidden' });
+    await show({ mode: 'visible', reticulumCatchingUp: false });
+    await add(message(201), message(5));
+    expect(placeOf(180)).toBe(place);
+    expect(button(/^10 new messages$/)).toBeInTheDocument();
   });
 
   it('stays when it is through, for a reader who scrolled up', async () => {
