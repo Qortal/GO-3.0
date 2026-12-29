@@ -1313,7 +1313,10 @@ export const MessageItemComponent = ({
 
   const qchatFileTransfer = getQchatFileTransfer(message);
   const isReticulumMessageWithResources =
-    message?.reticulumChat === true || message?.reticulumDirect === true;
+    message?.reticulumChat === true ||
+    message?.reticulumDirect === true ||
+    // One that is still being sent has its files, but isn't marked yet.
+    (isTemp && reticulumChatEnabled);
   const isReticulumDirectResourceMessage = message?.reticulumDirect === true;
   const reticulumDirectPeerAddress = isReticulumDirectResourceMessage
     ? message?.sender === myAddress
