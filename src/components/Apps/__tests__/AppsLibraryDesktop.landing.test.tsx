@@ -118,6 +118,7 @@ vi.mock('../AppCard', () => ({
   ),
 }));
 
+import { ANDROID_BACK_EVENT } from '../../../bridge/capacitorBridge';
 import { executeEvent } from '../../../utils/events';
 import { folderToOpenAtom } from '../../Mobile/tabsHome/folderToOpen';
 import { AppsLibraryDesktop } from '../AppsLibraryDesktop';
@@ -345,6 +346,35 @@ describe('AppsLibraryDesktop on a phone: where the Apps window opens', () => {
 
     expect(shown()).toBe('search');
     expect(screen.getByText('Q-Tube')).toBeInTheDocument();
+  });
+
+  it('shows what was searched for, from the first result on, until Back', () => {
+    const view = renderLibrary({ isShow: true });
+    scrollTo(700);
+    view.rerender({
+      isShow: true,
+      externalSearchRequest: { query: 'tube', nonce: 1 },
+    });
+    expect(shown()).toBe('search');
+    expect(screen.getByText('tube (1)')).toBeInTheDocument();
+    expect(scroller().scrollTop).toBe(0);
+
+    const back = new CustomEvent(ANDROID_BACK_EVENT, { cancelable: true });
+    act(() => {
+      window.dispatchEvent(back);
+    });
+    expect(back.defaultPrevented).toBe(true);
+    expect(shown()).toBe('home');
+    expect(scroller().scrollTop).toBe(700);
+  });
+
+  it('shows no earlier results when it opens again', () => {
+    const search = { query: 'tube', nonce: 1 };
+    const view = renderLibrary({ isShow: true, externalSearchRequest: search });
+    expect(shown()).toBe('search');
+    view.rerender({ isShow: false, externalSearchRequest: search });
+    view.rerender({ isShow: true, externalSearchRequest: search });
+    expect(shown()).toBe('home');
   });
 
   it('has the search at the bottom on every page, with the jump on the first', () => {

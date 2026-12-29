@@ -26,6 +26,7 @@ import {
 import RefreshIcon from '@mui/icons-material/Refresh';
 import { QappLibraryText } from '../../assets/Icons/QappLibraryText.tsx';
 import { Spacer } from '../../common/Spacer';
+import { BACK_PRIORITY, useAndroidBack } from '../../utils/androidBack';
 import { executeEvent } from '../../utils/events';
 import { ComposeP, ShowMessageReturnButton } from '../Group/Forum/Mail-styles';
 import { ReturnIcon } from '../../assets/Icons/ReturnIcon.tsx';
@@ -159,6 +160,11 @@ const AppsLibraryDesktopInner = ({
     clear: clearPageFilter,
   } = usePageFilter(filteredPage, availableQapps);
 
+  const clearSearch = useCallback(() => {
+    setSearchValue('');
+    setDebouncedSearchValue('');
+  }, []);
+
   // Shows a section; search results, if any, stay over it.
   const showSection = useCallback((tab: AppsLibraryTabValue) => {
     setCurrentTab(tab);
@@ -177,12 +183,11 @@ const AppsLibraryDesktopInner = ({
     (tab: AppsLibraryTabValue) => {
       // Picking a tab leaves search results; otherwise the click changed
       // nothing visible (every tab looks unselected while searching).
-      setSearchValue('');
-      setDebouncedSearchValue('');
+      clearSearch();
       clearPageFilter();
       showSection(tab);
     },
-    [clearPageFilter, showSection]
+    [clearPageFilter, clearSearch, showSection]
   );
   // From a page without a match to the other one, with what was typed: all of
   // the matches it was offered for, from the first one on.
@@ -201,19 +206,24 @@ const AppsLibraryDesktopInner = ({
   // pinned apps, at the top when tabs are open. Going to an app's info, a
   // category or a publish form and back is not opening it: the section the
   // user was in stays. A search from the top bar that opened it keeps its
-  // results; the section is picked under them. The count is read, not
-  // watched, so the library does not render for the tab broadcasts.
+  // results, until the window closes; the section is picked under them. The
+  // count is read, not watched, so the library does not render for the tab
+  // broadcasts.
   const windowOnScreen = Boolean(isWindowOpen) && isSectionActive;
   const wasOnScreenRef = useRef(windowOnScreen);
   const landOnOpenTabsRef = useRef(false);
   useLayoutEffect(() => {
     const wasOnScreen = wasOnScreenRef.current;
     wasOnScreenRef.current = windowOnScreen;
-    if (!isMobile || !windowOnScreen || wasOnScreen) return;
+    if (!isMobile || windowOnScreen === wasOnScreen) return;
+    if (!windowOnScreen) {
+      clearSearch();
+      return;
+    }
     landOnOpenTabsRef.current = getOpenAppTabCount() > 0;
     clearPageFilter();
     showSection('home');
-  }, [clearPageFilter, isMobile, showSection, windowOnScreen]);
+  }, [clearPageFilter, clearSearch, isMobile, showSection, windowOnScreen]);
   // A folder of the pinned apps was asked for from an app's link window: to
   // their page, without the results of an earlier search over it.
   const folderToOpen = useAtomValue(folderToOpenAtom);
@@ -253,6 +263,17 @@ const AppsLibraryDesktopInner = ({
   }, []);
 
   const isSearchResultsActive = debouncedSearchValue.trim().length > 0;
+  // Phones: Back shows the page under the results, then leaves it.
+  useAndroidBack(
+    () => {
+      clearSearch();
+      return true;
+    },
+    {
+      priority: BACK_PRIORITY.section,
+      enabled: isLibraryShown && isSearchResultsActive,
+    }
+  );
 
   // Record each tab's position as it scrolls (not while search results fill
   // the container), and put it back when the tab or the results go away.
@@ -277,12 +298,15 @@ const AppsLibraryDesktopInner = ({
   const ignoreScrollUntilRef = useRef(0);
 
   useLayoutEffect(() => {
-    if (!scrollParent || isSearchResultsActive) return;
-    // A jump to the tab's own place is not the user scrolling.
+    if (!scrollParent) return;
+    // A jump to the tab's own place, or to the first result, is not the user
+    // scrolling.
     ignoreScrollUntilRef.current = performance.now() + 150;
     setSectionsHidden(false);
-    scrollParent.scrollTop = tabScrollTopRef.current[currentTab] ?? 0;
-  }, [currentTab, isSearchResultsActive, scrollParent]);
+    scrollParent.scrollTop = isSearchResultsActive
+      ? 0
+      : (tabScrollTopRef.current[currentTab] ?? 0);
+  }, [currentTab, debouncedSearchValue, isSearchResultsActive, scrollParent]);
 
   // Another filter: the page from its first app on. Picking another page
   // clears the filter too, and that page keeps its own place.
@@ -384,9 +408,12 @@ const AppsLibraryDesktopInner = ({
                 fontWeight: 600,
               }}
             >
-              {t('core:action.search_apps', {
-                postProcess: 'capitalizeFirstChar',
-              })}{' '}
+              {/* A phone has no field here that shows the words. */}
+              {isMobile
+                ? debouncedSearchValue
+                : t('core:action.search_apps', {
+                    postProcess: 'capitalizeFirstChar',
+                  })}{' '}
               ({searchResults.length})
             </Box>
           </Box>
